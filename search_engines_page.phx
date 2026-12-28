@@ -1,0 +1,171 @@
+// Configuration de recherche et historique court, en mémoire pour la session.
+module search_engines_page {
+
+import str_utils
+import duckduck_page
+
+struct SearchEngine {
+    name: str
+    keyword: str
+    query_url: str
+    enabled: bool
+}
+
+struct SearchRecord {
+    terms: str
+    url: str
+    engine: str
+}
+
+struct SearchEnginesConfig {
+    engines: list<SearchEngine>
+    order: list<int>
+    count: int
+    preferred: int
+    keep_recent: bool
+    current_url: str
+    current_engine: str
+    show_terms: bool
+    suggest_enabled: bool
+    history: bool
+    bookmarks: bool
+    tabs: bool
+    recent: bool
+    shortcuts: bool
+    records: list<SearchRecord>
+    used: int
+    rejected: list<str>
+    rejected_count: int
+}
+
+fn suggestion(label: str, target: str, source: str) -> SearchRecord {
+    return SearchRecord { terms: label, url: target, engine: source }
+}
+
+fn engine(name: str, keyword: str, url: str) -> SearchEngine {
+    return SearchEngine { name: name, keyword: keyword, query_url: url, enabled: true }
+}
+
+fn init() -> SearchEnginesConfig {
+    let mut engines = VM.ALLOC_ZERO_ARRAY(32)
+    engines[0] = engine("DuckDuckGo", "ddg", "https://duckduckgo.com/?q=%s")
+    engines[1] = engine("Google", "google", "https://www.google.com/search?q=%s")
+    engines[2] = engine("Bing", "bing", "https://www.bing.com/search?q=%s")
+    engines[3] = engine("eBay", "ebay", "https://www.ebay.fr/sch/i.html?_nkw=%s")
+    engines[4] = engine("Perplexity", "perplexity", "https://www.perplexity.ai/search?q=%s")
+    engines[5] = engine("Qwant", "qwant", "https://www.qwant.com/?q=%s")
+    engines[6] = engine("Startpage", "startpage", "https://www.startpage.com/sp/search?query=%s")
+    engines[7] = engine("Brave Search", "brave", "https://search.brave.com/search?q=%s")
+    engines[8] = engine("Wikipedia (FR)", "wiki", "https://fr.wikipedia.org/wiki/Special:Search?search=%s")
+    let mut order = VM.ALLOC_ZERO_ARRAY(32)
+    for i in 0..32 { order[i] = i }
+    return SearchEnginesConfig { order: order, engines: engines, count: 9, preferred: 0, keep_recent: true, current_url: "", current_engine: "", show_terms: true,
+        suggest_enabled: false, history: true, bookmarks: true, tabs: true, recent: true, shortcuts: true,
+        records: VM.ALLOC_ZERO_ARRAY(32), used: 0, rejected: VM.ALLOC_ZERO_ARRAY(64), rejected_count: 0 }
+}
+
+fn get_default_name(cfg: SearchEnginesConfig) -> str {
+    return cfg.engines[cfg.preferred].name
+}
+
+fn set_default(cfg: mut SearchEnginesConfig, idx: int) -> bool {
+    if idx < 0 || idx >= cfg.count { return false }
+    if !cfg.engines[idx].enabled { return false }
+    cfg.preferred = idx
+    return true
+}
+
+fn move_engine(cfg: mut SearchEnginesConfig, pos: int, delta: int) {
+    let dest: int = pos + delta
+    if pos < 0 || pos >= cfg.count || dest < 0 || dest >= cfg.count { return }
+    let old: int = cfg.order[pos]
+    cfg.order[pos] = cfg.order[dest]
+    cfg.order[dest] = old
+}
+
+fn toggle(cfg: mut SearchEnginesConfig, idx: int) -> bool {
+    if idx < 0 || idx >= cfg.count || idx == cfg.preferred { return false }
+    cfg.engines[idx].enabled = !cfg.engines[idx].enabled
+    return true
+}
+
+fn save_engine(cfg: mut SearchEnginesConfig, idx: int, name: str, keyword: str, url: str) -> bool {
+    if idx < 0 || idx > cfg.count || idx >= 32 { return false }
+    let kw: str = str_utils.trim_str(keyword)
+    let label: str = str_utils.trim_str(name)
+    if label == "" || kw == "" || STR.LEN(kw) > 18 || STR.LEN(label) > 26 { return false }
+    for k in 0..STR.LEN(kw) {
+        let c: int = STR.BYTE(kw, k)
+        if !(c >= 97 && c <= 122) && !(c >= 48 && c <= 57) && c != 45 { return false }
+    }
+    for i in 0..cfg.count {
+        if i != idx && cfg.engines[i].keyword == kw { return false }
+    }
+    let slash: int = str_utils.find_substr(url, "/", 8)
+    let marker: int = str_utils.find_substr(url, "%s", 0)
+    if !str_utils.starts_with(url, "https://") || slash < 9 || marker <= slash { return false }
+    if str_utils.find_substr(url, " ", 0) >= 0 || str_utils.find_substr(url, "%s", marker + 2) >= 0 { return false }
+    if idx < 9 && url != cfg.engines[idx].query_url { return false }
+    if idx == cfg.count {
+        cfg.engines[idx] = engine(label, kw, url)
+        cfg.count = cfg.count + 1
+    } else {
+        cfg.engines[idx].name = label
+        cfg.engines[idx].keyword = kw
+        cfg.engines[idx].query_url = url
+    }
+    return true
+}
+
+fn lookup(cfg: SearchEnginesConfig, url: str) -> int {
+    for k in 0..cfg.used {
+        let idx: int = cfg.used - k - 1
+        if cfg.records[idx].url == url { return idx }
+    }
+    return -1
+}
+
+fn search(cfg: mut SearchEnginesConfig, ddg: mut duckduck_page.DuckDuckState, text: str) -> str {
+    let mut q: str = str_utils.trim_str(text)
+    let mut idx: int = cfg.preferred
+    let mut explicit: bool = false
+    if str_utils.starts_with(q, "@") {
+        let space: int = str_utils.find_substr(q, " ", 0)
+        if space > 1 {
+            let kw: str = str_utils.slice_range(q, 1, space)
+            for i in 0..cfg.count {
+                if cfg.engines[i].enabled && cfg.engines[i].keyword == kw {
+                    idx = i
+                    explicit = true
+                    q = str_utils.trim_str(str_utils.slice_range(q, space + 1, STR.LEN(q)))
+                }
+            }
+        }
+    }
+    if !explicit && ddg.active_tab == SearchTab.WEB && duckduck_page.is_domain(q) { return "https://" + q }
+    if !explicit && ddg.active_tab != SearchTab.WEB { idx = 0 }
+    let selected = cfg.engines[idx]
+    let mut url: str = ""
+    if idx == 0 && !explicit {
+        url = duckduck_page.build_search_url(ddg, q)
+    } else {
+        let tpl: str = selected.query_url
+        let pos: int = str_utils.find_substr(tpl, "%s", 0)
+        url = str_utils.slice_range(tpl, 0, pos) + str_utils.url_encode_query(q) + str_utils.slice_range(tpl, pos + 2, STR.LEN(tpl))
+        if idx == 0 { url = url + (ddg.safe_search ? "&kp=1" : "&kp=-2") + "&ia=web" }
+    }
+    cfg.current_url = url
+    cfg.current_engine = selected.name
+    if !cfg.keep_recent { ddg.last_query = "" }
+    if q != "" && cfg.keep_recent {
+        if cfg.used == 32 {
+            for j in 0..31 { cfg.records[j] = cfg.records[j + 1] }
+            cfg.used = 31
+        }
+        cfg.records[cfg.used] = SearchRecord { terms: q, url: url, engine: selected.name }
+        cfg.used = cfg.used + 1
+    }
+    return url
+}
+
+}

@@ -1,0 +1,66 @@
+// Page système phx://sandbox : politiques d'isolation et de sécurité par onglet (zéro-GC)
+module sandbox_page
+
+struct SandboxPolicy {
+    id: str
+    label: str
+    enabled: bool
+    detail: str
+}
+
+struct SandboxConfig {
+    policies: list<SandboxPolicy>
+    strict_mode: bool
+}
+
+fn init() -> SandboxConfig {
+    return SandboxConfig {
+        strict_mode: true,
+        policies: [
+            SandboxPolicy { id: "isolate_tabs",     label: "Isolation des onglets",     enabled: true,  detail: "Contexte memoire separe par onglet" },
+            SandboxPolicy { id: "block_fs",         label: "Blocage systeme de fichiers", enabled: true,  detail: "Interdit l'acces direct au disque depuis le DOM" },
+            SandboxPolicy { id: "block_subproc",    label: "Blocage sous-processus",    enabled: true,  detail: "Interdit l'execution de commandes externes" },
+            SandboxPolicy { id: "strip_referer",    label: "Reduction Referer",         enabled: true,  detail: "Ne transmet que l'origine en inter-domaines" },
+            SandboxPolicy { id: "block_mixed",      label: "Blocage contenu mixte",     enabled: true,  detail: "Refuse HTTP non chiffre dans une page HTTPS" }
+        ]
+    }
+}
+
+fn toggle_policy(sc: mut SandboxConfig, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(sc.policies) {
+        if sc.policies[i].id == target {
+            sc.policies[i].enabled = !sc.policies[i].enabled
+            return (true, sc.policies[i].enabled)
+        }
+    }
+    return (false, false)
+}
+
+fn toggle_strict_mode(sc: mut SandboxConfig) -> bool {
+    sc.strict_mode = !sc.strict_mode
+    return sc.strict_mode
+}
+
+fn count_enabled(sc: SandboxConfig) -> int {
+    let mut n: int = 0
+    for p in sc.policies {
+        if p.enabled { n = n + 1 }
+    }
+    return n
+}
+
+fn render_page_html(sc: SandboxConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Bac a sable & Isolation (phx://sandbox)</h1>"
+    html = html + "<p>Mode strict : <b>" + (sc.strict_mode ? "ACTIF" : "DESACTIVE") + "</b>"
+        + " | Politiques actives : <b>" + str(count_enabled(sc)) + "</b> / " + str(len(sc.policies)) + "</p>"
+
+    for p in sc.policies {
+        let badge: str = p.enabled ? "[ACTIF]" : "[INACTIF]"
+        html = html + "<li>" + badge + " <b>" + p.label + "</b> (<code>" + p.id + "</code>) — " + p.detail + "</li>"
+    }
+
+    html = html + "</body></html>"
+    return html
+}

@@ -1,0 +1,115 @@
+// Page système phx://reading-list : gestionnaire local de la liste de lecture (zéro-GC)
+module reading_list_page
+
+struct ReadingItem {
+    id: str
+    title: str
+    url: str
+    read: bool
+    added_at: str
+}
+
+struct ReadingListStore {
+    items: list<ReadingItem>
+}
+
+fn init() -> ReadingListStore {
+    return ReadingListStore {
+        items: [
+            ReadingItem {
+                id: "doc_home",
+                title: "Accueil Phoenix Browser",
+                url: "phx://home",
+                read: false,
+                added_at: "2026-12-26"
+            }
+        ]
+    }
+}
+
+fn add_item(rl: mut ReadingListStore, id: str, title: str, url: str, added_at: str) -> bool {
+    let rid: str = trim(id)
+    let rtitle: str = trim(title)
+    let rurl: str = trim(url)
+    if len(rid) == 0 || len(rtitle) == 0 || len(rurl) == 0 { return false }
+
+    for i in 0..len(rl.items) {
+        if rl.items[i].id == rid {
+            rl.items[i].title = rtitle
+            rl.items[i].url = rurl
+            return true
+        }
+    }
+
+    rl.items.push(ReadingItem {
+        id: rid,
+        title: rtitle,
+        url: rurl,
+        read: false,
+        added_at: trim(added_at)
+    })
+    return true
+}
+
+fn toggle_read(rl: mut ReadingListStore, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(rl.items) {
+        if rl.items[i].id == target {
+            rl.items[i].read = !rl.items[i].read
+            return (true, rl.items[i].read)
+        }
+    }
+    return (false, false)
+}
+
+fn remove_item(rl: mut ReadingListStore, id: str) -> bool {
+    let target: str = trim(id)
+    for i in 0..len(rl.items) {
+        if rl.items[i].id == target {
+            rl.items.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn count_unread(rl: ReadingListStore) -> int {
+    let mut n: int = 0
+    for it in rl.items {
+        if !it.read { n = n + 1 }
+    }
+    return n
+}
+
+fn clear_read(rl: mut ReadingListStore) -> int {
+    let mut kept: list<ReadingItem> = []
+    let mut removed: int = 0
+    for it in rl.items {
+        if it.read {
+            removed = removed + 1
+        } else {
+            kept.push(it)
+        }
+    }
+    rl.items = kept
+    return removed
+}
+
+fn render_page_html(rl: ReadingListStore) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Liste de lecture (phx://reading-list)</h1>"
+    html = html + "<li><b>Articles non lus :</b> " + str(count_unread(rl)) + " / " + str(len(rl.items)) + "</li>"
+    html = html + "<h2>Articles enregistres</h2>"
+
+    if len(rl.items) == 0 {
+        html = html + "<p>Votre liste de lecture est vide.</p>"
+    } else {
+        for it in rl.items {
+            let badge: str = it.read ? "[LU]" : "[A LIRE]"
+            html = html + "<li>" + badge + " <b>" + it.title + "</b> — <a href='" + it.url + "'><code>" + it.url + "</code></a>"
+                + " (<code>" + it.id + "</code>, " + it.added_at + ")</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}
