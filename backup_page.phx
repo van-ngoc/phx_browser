@@ -1,0 +1,107 @@
+// Page système phx://backup : gestionnaire local des sauvegardes et exports chiffrés (zéro-GC)
+module backup_page
+
+struct BackupSnapshot {
+    id: str
+    label: str
+    created_at: str
+    size_kb: int
+    includes_bookmarks: bool
+    includes_settings: bool
+}
+
+struct BackupConfig {
+    auto_backup: bool
+    target_dir: str
+    max_snapshots: int
+    items: list<BackupSnapshot>
+}
+
+fn init() -> BackupConfig {
+    return BackupConfig {
+        auto_backup: true,
+        target_dir: "~/.config/phoenix-browser/backups",
+        max_snapshots: 10,
+        items: [
+            BackupSnapshot {
+                id: "bak_initial",
+                label: "Sauvegarde initiale",
+                created_at: "2026-12-26",
+                size_kb: 48,
+                includes_bookmarks: true,
+                includes_settings: true
+            }
+        ]
+    }
+}
+
+fn toggle_auto_backup(bc: mut BackupConfig) -> bool {
+    bc.auto_backup = !bc.auto_backup
+    return bc.auto_backup
+}
+
+fn set_target_dir(bc: mut BackupConfig, path: str) -> bool {
+    let p: str = trim(path)
+    if len(p) == 0 { return false }
+    bc.target_dir = p
+    return true
+}
+
+fn create_snapshot(
+    bc: mut BackupConfig,
+    id: str,
+    label: str,
+    created_at: str,
+    size_kb: int,
+    inc_bookmarks: bool,
+    inc_settings: bool
+) -> bool {
+    let bid: str = trim(id)
+    let blabel: str = trim(label)
+    if len(bid) == 0 || len(blabel) == 0 { return false }
+
+    if len(bc.items) >= bc.max_snapshots {
+        bc.items.remove_at(0)
+    }
+
+    bc.items.push(BackupSnapshot {
+        id: bid,
+        label: blabel,
+        created_at: trim(created_at),
+        size_kb: (size_kb >= 0) ? size_kb : 0,
+        includes_bookmarks: inc_bookmarks,
+        includes_settings: inc_settings
+    })
+    return true
+}
+
+fn remove_snapshot(bc: mut BackupConfig, id: str) -> bool {
+    let target: str = trim(id)
+    for i in 0..len(bc.items) {
+        if bc.items[i].id == target {
+            bc.items.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn render_page_html(bc: BackupConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Sauvegardes locales (phx://backup)</h1>"
+    html = html + "<li><b>Sauvegarde automatique :</b> " + (bc.auto_backup ? "ACTIVE" : "DESACTIVEE") + "</li>"
+    html = html + "<li><b>Dossier cible :</b> <code>" + bc.target_dir + "</code></li>"
+    html = html + "<li><b>Instantanés :</b> " + str(len(bc.items)) + " / " + str(bc.max_snapshots) + "</li>"
+    html = html + "<h2>Historique des sauvegardes</h2>"
+
+    if len(bc.items) == 0 {
+        html = html + "<p>Aucune sauvegarde disponible.</p>"
+    } else {
+        for s in bc.items {
+            html = html + "<li><b>" + s.label + "</b> (<code>" + s.id + "</code>) — "
+                + s.created_at + " | " + str(s.size_kb) + " Ko</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}

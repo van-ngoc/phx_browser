@@ -1,0 +1,79 @@
+// Page système phx://certificates : gestionnaire de certificats TLS locaux en mémoire
+module certificates_page {
+
+import str_utils
+
+enum CertStatus { TRUSTED, EXPIRED, REVOKED }
+struct CertEntry { id: int, domain: str, issuer: str, fingerprint: str, status: CertStatus }
+struct CertStore {
+    next_id: int
+    item_count: int
+    max_items: int
+    items: list<CertEntry>
+}
+
+fn init() -> CertStore {
+    let mut items = VM.ALLOC_ZERO_ARRAY(64)
+    items[0] = CertEntry { id: 1, domain: "phoenix.os", issuer: "Phoenix Local CA", fingerprint: "SHA256:4F9A:12C0:8E3B", status: CertStatus.TRUSTED }
+    return CertStore {
+        next_id: 2,
+        item_count: 1,
+        max_items: 64,
+        items: items
+    }
+}
+
+fn status_label(s: CertStatus) -> str {
+    if s == CertStatus.EXPIRED { return "EXPIRE" }
+    if s == CertStatus.REVOKED { return "REVOQUE" }
+    return "VALIDE"
+}
+
+fn add_cert(cs: mut CertStore, domain: str, issuer: str, fingerprint: str) -> int {
+    let d: str = str_utils.trim_str(domain)
+    if str_utils.slen(d) == 0 || cs.item_count >= cs.max_items { return -1 }
+    let iss: str = str_utils.trim_str(issuer)
+    let fp: str = str_utils.trim_str(fingerprint)
+    let id: int = cs.next_id
+    cs.next_id = cs.next_id + 1
+    let idx: int = cs.item_count
+    cs.items[idx] = CertEntry {
+        id: id,
+        domain: d,
+        issuer: (str_utils.slen(iss) > 0) ? iss : "Autorite locale",
+        fingerprint: (str_utils.slen(fp) > 0) ? fp : "SHA256:0000:0000",
+        status: CertStatus.TRUSTED
+    }
+    cs.item_count = cs.item_count + 1
+    return id
+}
+
+fn set_status(cs: mut CertStore, id: int, status: CertStatus) -> bool {
+    for i in 0..cs.item_count {
+        if cs.items[i].id == id {
+            cs.items[i].status = status
+            return true
+        }
+    }
+    return false
+}
+
+fn count_trusted(cs: CertStore) -> int {
+    let mut n: int = 0
+    for i in 0..cs.item_count {
+        if cs.items[i].status == CertStatus.TRUSTED { n = n + 1 }
+    }
+    return n
+}
+
+fn render_page_html(cs: CertStore) -> str {
+    let mut html: str = "<html><body><h1>Certificats TLS (phx://certificates)</h1>"
+    html = html + "<p>Certificats : " + str_utils.int_to_str(cs.item_count) + " | Valides : " + str_utils.int_to_str(count_trusted(cs)) + "</p>"
+    for i in 0..cs.item_count {
+        let c = cs.items[i]
+        html = html + "<li>[" + status_label(c.status) + "] <b>" + c.domain + "</b> (#" + str_utils.int_to_str(c.id) + ") — Emetteur : " + c.issuer + " | <code>" + c.fingerprint + "</code></li>"
+    }
+    return html + "</body></html>"
+}
+
+}

@@ -1,0 +1,126 @@
+// Page système phx://cache : gestionnaire du cache mémoire local (avec contenu HTML mis en cache)
+module cache_page {
+
+import str_utils
+
+struct CacheEntry {
+    url: str
+    size_kb: int
+    hits: int
+    content_type: str
+    body_html: str
+}
+
+struct CacheStore {
+    max_entries: int
+    max_size_kb: int
+    total_hits: int
+    total_misses: int
+    entry_count: int
+    entries: list<CacheEntry>
+}
+
+fn init(max_entries: int, max_size_kb: int) -> CacheStore {
+    let cap: int = (max_entries > 0) ? max_entries : 128
+    let cap_kb: int = (max_size_kb > 0) ? max_size_kb : 65536
+    return CacheStore {
+        max_entries: cap,
+        max_size_kb: cap_kb,
+        total_hits: 0,
+        total_misses: 0,
+        entry_count: 0,
+        entries: VM.ALLOC_ZERO_ARRAY(cap)
+    }
+}
+
+fn current_size_kb(cs: CacheStore) -> int {
+    let mut sum: int = 0
+    for i in 0..cs.entry_count { sum = sum + cs.entries[i].size_kb }
+    return sum
+}
+
+fn remove_first(cs: mut CacheStore) {
+    if cs.entry_count <= 0 { return }
+    let last: int = cs.entry_count - 1
+    for i in 0..last {
+        cs.entries[i] = cs.entries[i + 1]
+    }
+    cs.entry_count = last
+}
+
+fn put_with_body(cs: mut CacheStore, url: str, size_kb: int, content_type: str, body_html: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    let ct_clean: str = str_utils.trim_str(content_type)
+    let ct: str = (str_utils.slen(ct_clean) > 0) ? ct_clean : "text/html"
+    if str_utils.slen(u) == 0 || size_kb < 0 { return false }
+    if size_kb > cs.max_size_kb { return false }
+    for i in 0..cs.entry_count {
+        if cs.entries[i].url == u {
+            cs.entries[i].size_kb = size_kb
+            cs.entries[i].content_type = ct
+            cs.entries[i].body_html = body_html
+            return true
+        }
+    }
+    while cs.entry_count > 0 && (cs.entry_count >= cs.max_entries || (current_size_kb(cs) + size_kb) > cs.max_size_kb) {
+        remove_first(cs)
+    }
+    let idx: int = cs.entry_count
+    cs.entries[idx] = CacheEntry { url: u, size_kb: size_kb, hits: 0, content_type: ct, body_html: body_html }
+    cs.entry_count = cs.entry_count + 1
+    return true
+}
+
+fn put(cs: mut CacheStore, url: str, size_kb: int, content_type: str) -> bool {
+    return put_with_body(cs, url, size_kb, content_type, "")
+}
+
+fn get(cs: mut CacheStore, url: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    for i in 0..cs.entry_count {
+        if cs.entries[i].url == u {
+            cs.entries[i].hits = cs.entries[i].hits + 1
+            cs.total_hits = cs.total_hits + 1
+            return true
+        }
+    }
+    cs.total_misses = cs.total_misses + 1
+    return false
+}
+
+fn get_cached_html(cs: mut CacheStore, url: str) -> str {
+    let u: str = str_utils.trim_str(url)
+    for i in 0..cs.entry_count {
+        if cs.entries[i].url == u && str_utils.slen(cs.entries[i].body_html) > 0 {
+            cs.entries[i].hits = cs.entries[i].hits + 1
+            cs.total_hits = cs.total_hits + 1
+            return cs.entries[i].body_html
+        }
+    }
+    cs.total_misses = cs.total_misses + 1
+    return ""
+}
+
+fn clear_all(cs: mut CacheStore) -> int {
+    let removed: int = cs.entry_count
+    cs.entry_count = 0
+    cs.total_hits = 0
+    cs.total_misses = 0
+    return removed
+}
+
+fn render_page_html(cs: CacheStore) -> str {
+    let mut html: str = "<html><body><h1>Cache memoire (phx://cache)</h1>"
+    html = html + "<p>Entrees : " + str_utils.int_to_str(cs.entry_count) + " / " + str_utils.int_to_str(cs.max_entries) + " | Taille : <b>" + str_utils.int_to_str(current_size_kb(cs)) + " Ko</b> / " + str_utils.int_to_str(cs.max_size_kb) + " Ko</p>"
+    if cs.entry_count == 0 {
+        html = html + "<p>Le cache memoire est vide.</p>"
+    } else {
+        for i in 0..cs.entry_count {
+            let e = cs.entries[i]
+            html = html + "<li><a href='" + e.url + "'><b>" + e.url + "</b></a> — " + str_utils.int_to_str(e.size_kb) + " Ko | " + e.content_type + " | hits: " + str_utils.int_to_str(e.hits) + "</li>"
+        }
+    }
+    return html + "</body></html>"
+}
+
+}

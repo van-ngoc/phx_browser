@@ -1,0 +1,67 @@
+// Page système phx://bookmarks : gestion locale des favoris (affichage, ajout, suppression et déduplication)
+module bookmarks_page {
+
+import str_utils
+import history_store
+
+fn is_bookmarked(store: history_store.Store, url: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    if str_utils.slen(u) == 0 { return false }
+    for i in 0..store.bookmark_count {
+        if store.bookmarks[i].url == u { return true }
+    }
+    return false
+}
+
+fn add_bookmark(store: mut history_store.Store, title: str, url: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    if str_utils.slen(u) == 0 { return false }
+    if store.bookmark_count >= store.max_bookmarks { return false }
+
+    for i in 0..store.bookmark_count {
+        if store.bookmarks[i].url == u { return false }
+    }
+    let clean_t: str = str_utils.trim_str(title)
+    let final_t: str = (str_utils.slen(clean_t) > 0) ? clean_t : u
+    let idx: int = store.bookmark_count
+    store.bookmarks[idx] = history_store.make_bookmark(final_t, u)
+    store.bookmark_count = store.bookmark_count + 1
+    history_store.save_bookmarks(store)
+    return true
+}
+
+fn remove_bookmark(store: mut history_store.Store, url: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    for i in 0..store.bookmark_count {
+        if store.bookmarks[i].url == u {
+            let last: int = store.bookmark_count - 1
+            for j in i..last {
+                store.bookmarks[j] = store.bookmarks[j + 1]
+            }
+            store.bookmark_count = last
+            history_store.save_bookmarks(store)
+            return true
+        }
+    }
+    return false
+}
+
+fn render_page_html(store: history_store.Store) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Favoris locaux (phx://bookmarks)</h1>"
+    html = html + "<p>Total : <b>" + str_utils.int_to_str(store.bookmark_count) + "</b> favori(s)</p>"
+
+    if store.bookmark_count == 0 {
+        html = html + "<p>Aucun favori enregistre.</p>"
+    } else {
+        for i in 0..store.bookmark_count {
+            let b = store.bookmarks[i]
+            html = html + "<li><a href='" + b.url + "'><b>" + b.title + "</b></a> — " + b.url + "</li>"
+        }
+    }
+
+    html = html + "</body></html>"
+    return html
+}
+
+}
