@@ -4,9 +4,19 @@ Navigateur web léger écrit en `phoenix-lang` (`.phx`), conçu autour d'une arc
 
 ## Compilation et tests
 ```sh
-chmod +x phx_browser/build.sh phx_browser/package.sh phx_browser/verify_release.sh phx_browser/release.sh
-./phx_browser/build.sh
-```
+chmod +x install.sh
+
+./install.sh
+
+chmod +x build.sh package.sh verify_release.sh release.sh
+
+
+./build.sh
+
+Lancement :
+
+./build/phx_browser
+
 
 ## Packaging
 ```sh
