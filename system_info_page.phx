@@ -1,0 +1,37 @@
+// Page système phx://system : résumé de l'environnement d'exécution local (zéro-GC)
+module system_info_page {
+
+struct SystemSnapshot {
+    os_name: str
+    kernel_hint: str
+    display_backend: str
+    runtime_name: str
+    memory_mode: str
+    local_only: bool
+}
+
+fn default_snapshot() -> SystemSnapshot {
+    return SystemSnapshot {
+        os_name: "Phoenix OS / Linux",
+        kernel_hint: "Linux x86_64",
+        display_backend: "OpenGL / GLFW (X11 & Wayland)",
+        runtime_name: "phxc native ELF + phx-vm",
+        memory_mode: "Zero-GC deterministe",
+        local_only: true
+    }
+}
+
+fn render_page_html(snap: SystemSnapshot) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Informations systeme (phx://system)</h1>"
+    html = html + "<li><b>OS :</b> " + snap.os_name + "</li>"
+    html = html + "<li><b>Plateforme :</b> " + snap.kernel_hint + "</li>"
+    html = html + "<li><b>Affichage :</b> " + snap.display_backend + "</li>"
+    html = html + "<li><b>Runtime :</b> " + snap.runtime_name + "</li>"
+    html = html + "<li><b>Memoire :</b> " + snap.memory_mode + "</li>"
+    html = html + "<li><b>Mode reseau :</b> " + (snap.local_only ? "Local Zero-GC protege par Shield" : "Hybride") + "</li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}

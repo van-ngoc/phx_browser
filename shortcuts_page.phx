@@ -1,0 +1,83 @@
+// Page système phx://shortcuts : répertoire et gestionnaire local des raccourcis clavier (zéro-GC)
+module shortcuts_page {
+
+import str_utils
+
+struct ShortcutEntry {
+    action_id: str
+    label: str
+    combo: str
+    category: str
+}
+
+struct ShortcutsConfig {
+    item_count: int
+    max_items: int
+    items: list<ShortcutEntry>
+}
+
+fn init() -> ShortcutsConfig {
+    let mut items = VM.ALLOC_ZERO_ARRAY(16)
+    items[0] = ShortcutEntry { action_id: "new_tab",        label: "Nouvel onglet",            combo: "Ctrl+T",       category: "Onglets" }
+    items[1] = ShortcutEntry { action_id: "close_tab",      label: "Fermer l'onglet",          combo: "Ctrl+W",       category: "Onglets" }
+    items[2] = ShortcutEntry { action_id: "reload",         label: "Recharger la page",        combo: "Ctrl+R",       category: "Navigation" }
+    items[3] = ShortcutEntry { action_id: "focus_url",      label: "Barre d'adresse",          combo: "Ctrl+L",       category: "Navigation" }
+    items[4] = ShortcutEntry { action_id: "open_history",   label: "Historique",               combo: "Ctrl+H",       category: "Donnees" }
+    items[5] = ShortcutEntry { action_id: "open_downloads", label: "Telechargements",          combo: "Ctrl+J",       category: "Donnees" }
+    items[6] = ShortcutEntry { action_id: "open_devtools",  label: "Outils de developpement",  combo: "Ctrl+Shift+I", category: "Outils" }
+    items[7] = ShortcutEntry { action_id: "open_urls",      label: "Index des pages internes", combo: "Ctrl+Shift+U", category: "Aide" }
+    return ShortcutsConfig {
+        item_count: 8,
+        max_items: 16,
+        items: items
+    }
+}
+
+fn rebind(sc: mut ShortcutsConfig, action_id: str, new_combo: str) -> bool {
+    let target: str = str_utils.trim_str(action_id)
+    let combo: str = str_utils.trim_str(new_combo)
+    if str_utils.slen(target) == 0 || str_utils.slen(combo) == 0 { return false }
+
+    for i in 0..sc.item_count {
+        if sc.items[i].combo == combo && sc.items[i].action_id != target { return false }
+    }
+
+    for i in 0..sc.item_count {
+        if sc.items[i].action_id == target {
+            sc.items[i].combo = combo
+            return true
+        }
+    }
+    return false
+}
+
+fn get_combo(sc: ShortcutsConfig, action_id: str) -> str {
+    let target: str = str_utils.trim_str(action_id)
+    for i in 0..sc.item_count {
+        if sc.items[i].action_id == target { return sc.items[i].combo }
+    }
+    return ""
+}
+
+fn reset_defaults(sc: mut ShortcutsConfig) -> int {
+    let def = init()
+    sc.item_count = def.item_count
+    sc.items = def.items
+    return sc.item_count
+}
+
+fn render_page_html(sc: ShortcutsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Raccourcis clavier (phx://shortcuts)</h1>"
+    html = html + "<p>Total : <b>" + str_utils.int_to_str(sc.item_count) + "</b> raccourci(s) configure(s)</p>"
+    html = html + "<h2>Liste des raccourcis</h2>"
+
+    for i in 0..sc.item_count {
+        let it = sc.items[i]
+        html = html + "<li>[<i>" + it.category + "</i>] <b>" + it.label + "</b> — <code>" + it.combo + "</code> (<code>" + it.action_id + "</code>)</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}
+
+}

@@ -1,0 +1,63 @@
+// Page système phx://storage : moniteur de stockage local en mémoire
+module storage_page {
+
+import str_utils
+
+struct StorageBucket { name: str, used_kb: int, quota_kb: int, item_count: int }
+struct StorageStore {
+    bucket_count: int
+    buckets: list<StorageBucket>
+}
+
+fn init() -> StorageStore {
+    let mut default_buckets = VM.ALLOC_ZERO_ARRAY(8)
+    default_buckets[0] = StorageBucket { name: "Cache memoire",   used_kb: 0, quota_kb: 65536, item_count: 0 }
+    default_buckets[1] = StorageBucket { name: "Historique",      used_kb: 0, quota_kb: 16384, item_count: 0 }
+    default_buckets[2] = StorageBucket { name: "Notes & Taches",  used_kb: 0, quota_kb: 8192,  item_count: 0 }
+    default_buckets[3] = StorageBucket { name: "Cookies & Sites", used_kb: 0, quota_kb: 4096,  item_count: 0 }
+    return StorageStore { bucket_count: 4, buckets: default_buckets }
+}
+
+fn set_bucket_usage(ss: mut StorageStore, name: str, used_kb: int, item_count: int) -> bool {
+    let target: str = str_utils.trim_str(name)
+    for i in 0..ss.bucket_count {
+        if ss.buckets[i].name == target {
+            ss.buckets[i].used_kb = (used_kb >= 0) ? used_kb : 0
+            ss.buckets[i].item_count = (item_count >= 0) ? item_count : 0
+            return true
+        }
+    }
+    return false
+}
+
+fn total_used_kb(ss: StorageStore) -> int {
+    let mut sum: int = 0
+    for i in 0..ss.bucket_count { sum = sum + ss.buckets[i].used_kb }
+    return sum
+}
+
+fn total_quota_kb(ss: StorageStore) -> int {
+    let mut sum: int = 0
+    for i in 0..ss.bucket_count { sum = sum + ss.buckets[i].quota_kb }
+    return sum
+}
+
+fn clear_all(ss: mut StorageStore) {
+    for i in 0..ss.bucket_count {
+        ss.buckets[i].used_kb = 0
+        ss.buckets[i].item_count = 0
+    }
+}
+
+fn render_page_html(ss: StorageStore) -> str {
+    let mut html: str = "<html><body><h1>Stockage local (phx://storage)</h1>"
+    html = html + "<p>Utilisation totale : <b>" + str_utils.int_to_str(total_used_kb(ss)) + " Ko</b> / " + str_utils.int_to_str(total_quota_kb(ss)) + " Ko</p>"
+    for i in 0..ss.bucket_count {
+        let b = ss.buckets[i]
+        let pct: int = (b.quota_kb > 0) ? ((b.used_kb * 100) / b.quota_kb) : 0
+        html = html + "<li><b>" + b.name + "</b> — " + str_utils.int_to_str(b.used_kb) + " / " + str_utils.int_to_str(b.quota_kb) + " Ko (" + str_utils.int_to_str(pct) + "%) | " + str_utils.int_to_str(b.item_count) + " element(s)</li>"
+    }
+    return html + "</body></html>"
+}
+
+}

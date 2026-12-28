@@ -1,0 +1,450 @@
+// Page système phx://settings : paramètres généraux locaux du navigateur
+module settings_page {
+
+import str_utils
+
+struct SettingsCategory {
+    name: str
+    keywords: str
+    first: int
+    count: int
+}
+
+struct OptionRow {
+    title: str
+    description: str
+    action: str
+    button: str
+}
+
+struct Catalog {
+    sections: list<SettingsCategory>
+    rows: list<OptionRow>
+    count: int
+}
+
+fn catalog() -> Catalog {
+    let mut sections = VM.ALLOC_ZERO_ARRAY(17)
+    let mut rows = VM.ALLOC_ZERO_ARRAY(46)
+    sections[0] = SettingsCategory { name: "Compte et synchronisation", keywords: "account and sync compte et synchronisation compte synchronisation connexion profil importer des favoris donnees marque-pages html", first: 0, count: 4 }
+    rows[0] = OptionRow { title: "Compte local", description: "Vous utilisez Phoenix sans compte en ligne.", action: "", button: "" }
+    rows[1] = OptionRow { title: "Synchronisation", description: "Aucun service de synchronisation distante n'est configure.", action: "", button: "" }
+    rows[2] = OptionRow { title: "Importer des favoris", description: "Choisissez un fichier HTML exporte par un autre navigateur.", action: "import_html", button: "Importer..." }
+    rows[3] = OptionRow { title: "Profil principal", description: "Les favoris de cette session restent en memoire.", action: "open_bookmarks", button: "Mes favoris" }
+
+    sections[1] = SettingsCategory { name: "Accueil et demarrage", keywords: "home and startup accueil et demarrage accueil demarrage page onglet phoenix duckduck", first: 4, count: 3 }
+    rows[4] = OptionRow { title: "Bouton Accueil et nouveaux onglets", description: "Choisir la page pour cette session. Au demarrage, Phoenix ouvre la recherche.", action: "local_home", button: "Changer" }
+    rows[5] = OptionRow { title: "Phoenix Browser", description: "Ouvrir les six raccourcis locaux de Phoenix.", action: "open_home", button: "Ouvrir" }
+    rows[6] = OptionRow { title: "DuckDuck Search", description: "Ouvrir la page de recherche privee.", action: "open_duckduck", button: "Ouvrir" }
+
+    sections[2] = SettingsCategory { name: "Recherche", keywords: "search recherche recherche duckduck moteur filtre parental safe search suggestions google bing duckduckgo qwant raccourcis barre adresse", first: 7, count: 2 }
+    rows[7] = OptionRow { title: "DuckDuckGo", description: "Les mots-cles sont recherches avec DuckDuckGo.", action: "open_duckduck", button: "Rechercher" }
+    rows[8] = OptionRow { title: "Filtre parental", description: "Filtrer les contenus sensibles lors des prochaines recherches.", action: "safe", button: "Changer" }
+
+    sections[3] = SettingsCategory { name: "Vie privee et securite", keywords: "privacy and security vie privee et securite vie privee securite protection shield https uniquement ne pas me suivre pistage dnt confidentialite dns historique cookies donnees cache traqueurs certificats synchronisation protections gpc", first: 9, count: 4 }
+    rows[9] = OptionRow { title: "Phoenix Shield", description: "Bloquer les adresses de suivi reconnues par Phoenix.", action: "toggle_shield", button: "Changer" }
+    rows[10] = OptionRow { title: "HTTPS uniquement", description: "Passer les adresses HTTP en HTTPS lorsque vous les ouvrez.", action: "https_only", button: "Changer" }
+    rows[11] = OptionRow { title: "Ne pas me suivre", description: "Envoyer DNT et GPC avec les requetes du lecteur HTML.", action: "dnt", button: "Changer" }
+    rows[12] = OptionRow { title: "Confidentialite", description: "Consulter les compteurs et les protections du navigateur.", action: "open_privacy", button: "Ouvrir" }
+
+    sections[4] = SettingsCategory { name: "Mots de passe et remplissage", keywords: "passwords and autofill mots de passe et remplissage mots de passe remplissage automatique formulaires identifiants trousseau exceptions adresses moyens de paiement carte titulaire", first: 13, count: 2 }
+    rows[13] = OptionRow { title: "Mots de passe", description: "Gerer les identifiants dans le trousseau du systeme.", action: "", button: "" }
+    rows[14] = OptionRow { title: "Remplissage automatique", description: "Gerer les adresses et les moyens de paiement.", action: "", button: "" }
+
+    sections[5] = SettingsCategory { name: "Apparence", keywords: "appearance apparence sites web systeme themes couleur sombre clair sepia mise en page navigateur", first: 15, count: 3 }
+    rows[15] = OptionRow { title: "Phoenix sombre", description: "Fond anthracite et accents orange.", action: "phoenix_dark", button: "Appliquer" }
+    rows[16] = OptionRow { title: "Phoenix clair", description: "Fond clair et texte sombre.", action: "phoenix_light", button: "Appliquer" }
+    rows[17] = OptionRow { title: "Papier sepia", description: "Teintes chaudes pour la lecture.", action: "paper_sepia", button: "Appliquer" }
+
+    sections[6] = SettingsCategory { name: "Telechargements", keywords: "downloads telechargements enregistrer dossier fichiers applications pdf xml avif webp svg mailto", first: 18, count: 2 }
+    rows[18] = OptionRow { title: "Dossier de telechargement", description: "Dossier local configure dans Phoenix.", action: "folder", button: "" }
+    rows[19] = OptionRow { title: "Fichiers", description: "Afficher la liste des telechargements de la session.", action: "open_downloads", button: "Ouvrir" }
+
+    sections[7] = SettingsCategory { name: "Onglets et navigation", keywords: "tabs and navigation onglets et navigation onglets navigation historique favoris raccourcis nouvel disposition horizontaux verticaux panneau lateral liens survol fermeture quitter multimedia drm performances cache curseur", first: 20, count: 4 }
+    rows[20] = OptionRow { title: "Nouvel onglet", description: "Ouvrir un onglet de recherche.", action: "new_tab", button: "Ouvrir" }
+    rows[21] = OptionRow { title: "Historique", description: "Consulter les pages visitees pendant cette session.", action: "open_history", button: "Ouvrir" }
+    rows[22] = OptionRow { title: "Marque-pages", description: "Retrouver les favoris locaux.", action: "open_bookmarks", button: "Ouvrir" }
+    rows[23] = OptionRow { title: "Raccourcis clavier", description: "Afficher les commandes du navigateur.", action: "open_shortcuts", button: "Consulter" }
+
+    sections[8] = SettingsCategory { name: "Accessibilite", keywords: "accessibility accessibilite contraste couleurs defilement liens souligner medias curseur zoom taille clavier agrandir police texte", first: 24, count: 4 }
+    rows[24] = OptionRow { title: "Zoom par defaut", description: "Ajuster le niveau de zoom configure par pas de 10 %.", action: "zoom_in", button: "Agrandir" }
+    rows[25] = OptionRow { title: "Reduire le zoom", description: "Diminuer le niveau de zoom de 10 %.", action: "zoom_out", button: "Reduire" }
+    rows[26] = OptionRow { title: "Taille initiale", description: "Retablir le niveau de zoom a 100 %.", action: "zoom_reset", button: "Retablir" }
+
+    rows[27] = OptionRow { title: "Taille minimale du texte WebKit", description: "Par defaut ou 12, 14, 16, 18 et 20 pixels. Cliquez pour changer.", action: "min_font", button: "Changer" }
+    sections[9] = SettingsCategory { name: "Langues", keywords: "languages langues francais anglais langue web traduction orthographe verification orthographique dictionnaires", first: 28, count: 1 }
+    rows[28] = OptionRow { title: "Langue des sites", description: "Preferences des sites et correction orthographique.", action: "language", button: "Changer" }
+
+    sections[10] = SettingsCategory { name: "Controles de l'IA", keywords: "ai controls controles de l'ia controles intelligence artificielle ia assistant bloquer traduction chatbot chatgpt claude gemini copilot mistral panneau lateral", first: 29, count: 1 }
+    rows[29] = OptionRow { title: "Intelligence artificielle", description: "Gerer les traductions et les raccourcis de chat.", action: "", button: "" }
+
+    sections[11] = SettingsCategory { name: "Autorisations et donnees", keywords: "permissions and data autorisations et donnees autorisations donnees cookies permissions stockage cache localisation location camera microphone haut-parleur speaker notifications lecture automatique autoplay realite virtuelle vr reseau local applications popups fenetres surgissantes redirections extensions collecte telemetrie rapports plantage ping etudes", first: 30, count: 4 }
+    rows[30] = OptionRow { title: "Autorisations", description: "Consulter les permissions par site.", action: "open_permissions", button: "Ouvrir" }
+    rows[31] = OptionRow { title: "Cookies", description: "Afficher les cookies locaux.", action: "open_cookies", button: "Ouvrir" }
+    rows[32] = OptionRow { title: "Stockage local", description: "Consulter l'espace utilise par les donnees.", action: "open_storage", button: "Ouvrir" }
+    rows[33] = OptionRow { title: "Cache memoire", description: "Consulter et vider le cache HTML de Phoenix.", action: "open_cache", button: "Ouvrir" }
+
+    sections[12] = SettingsCategory { name: "Phoenix Labs", keywords: "phoenix labs firefox labs labs experimental experimentales fonctionnalites personnalisez votre navigation customize browsing barre d'adresse address bar ime composition resultats suggestions performances diagnostic memoire reseau acceleration", first: 34, count: 3 }
+    rows[34] = OptionRow { title: "Diagnostics", description: "Verifier les informations de fonctionnement de Phoenix.", action: "open_diagnostics", button: "Ouvrir" }
+    rows[35] = OptionRow { title: "Memoire", description: "Consulter les statistiques memoire.", action: "open_memory", button: "Ouvrir" }
+    rows[36] = OptionRow { title: "Journal reseau", description: "Examiner les requetes enregistrees.", action: "open_network", button: "Ouvrir" }
+
+    sections[13] = SettingsCategory { name: "A propos de Phoenix", keywords: "about phoenix a propos de phoenix a propos phoenix version licence mises a jour updates systeme d'exploitation assistance support obtenir de l'aide get help partager des idees commentaires feedback notes changelog", first: 37, count: 3 }
+    rows[37] = OptionRow { title: "Phoenix Browser", description: "Afficher la version du navigateur.", action: "open_about", button: "Ouvrir" }
+    rows[38] = OptionRow { title: "Journal des versions", description: "Consulter les changements.", action: "open_changelog", button: "Ouvrir" }
+    rows[39] = OptionRow { title: "Licence", description: "Lire la licence du logiciel.", action: "open_license", button: "Ouvrir" }
+
+    sections[14] = SettingsCategory { name: "Outils Phoenix", keywords: "phoenix tools outils phoenix outils phoenix produits index systeme", first: 40, count: 2 }
+    rows[40] = OptionRow { title: "Pages internes", description: "Parcourir les adresses phx:// disponibles.", action: "open_urls", button: "Parcourir" }
+    rows[41] = OptionRow { title: "Informations systeme", description: "Consulter les informations locales.", action: "open_system", button: "Ouvrir" }
+
+    sections[15] = SettingsCategory { name: "Extensions et themes", keywords: "extensions and themes extensions et themes extensions themes modules complementaires recommandations dark reader adaptive tab bar awesome screenshot notefox sunset twilight moonshine plugins", first: 42, count: 2 }
+    rows[42] = OptionRow { title: "Extensions et recommandations", description: "Decouvrir et gerer les modules complementaires de Phoenix.", action: "open_addons", button: "Ouvrir" }
+    rows[43] = OptionRow { title: "Themes", description: "Choisir un theme pour le navigateur.", action: "open_themes", button: "Ouvrir" }
+
+    sections[16] = SettingsCategory { name: "Assistance Phoenix", keywords: "phoenix support assistance phoenix assistance aide documentation support", first: 44, count: 2 }
+    rows[44] = OptionRow { title: "Aide", description: "Consulter la documentation locale.", action: "open_help", button: "Ouvrir" }
+    rows[45] = OptionRow { title: "Diagnostics", description: "Afficher les informations utiles au depannage.", action: "open_diagnostics", button: "Ouvrir" }
+
+    return Catalog { sections: sections, rows: rows, count: 17 }
+}
+
+struct SettingsToggleResult {
+    ok: bool
+    value: bool
+}
+
+struct Languages {
+    english: bool
+    spell: bool
+    order: list<int>
+    count: int
+    candidate: int
+    header: str
+}
+
+fn init_languages() -> Languages {
+    let mut ids = VM.ALLOC_ZERO_ARRAY(6)
+    for i in 0..4 { ids[i] = i }
+    return Languages { english: false, spell: true, order: ids, count: 4, candidate: 4, header: "fr,fr-FR,en-US,en" }
+}
+
+fn language_code(id: int) -> str {
+    if id == 0 { return "fr" }
+    if id == 1 { return "fr-FR" }
+    if id == 2 { return "en-US" }
+    if id == 3 { return "en" }
+    if id == 4 { return "vi" }
+    if id == 5 { return "de" }
+    if id == 6 { return "es" }
+    if id == 7 { return "it" }
+    if id == 8 { return "pt" }
+    return "ja"
+}
+
+fn next_language(cfg: mut Languages) {
+    for step in 0..10 {
+        cfg.candidate = (cfg.candidate + 1) % 10
+        let mut used: bool = false
+        for i in 0..cfg.count {
+            if cfg.order[i] == cfg.candidate { used = true }
+        }
+        if !used { return }
+    }
+}
+
+fn edit_languages(cfg: mut Languages, row: int, op: str) {
+    let last: int = cfg.count - 1
+    if op == "add" {
+        if cfg.count >= 6 { return }
+        cfg.order[cfg.count] = cfg.candidate
+        cfg.count = cfg.count + 1
+        next_language(cfg)
+    } else {
+        if row < 0 || row > last { return }
+        let id: int = cfg.order[row]
+        if op == "remove" && last > 0 {
+            for j in row..last { cfg.order[j] = cfg.order[j + 1] }
+            cfg.count = last
+            cfg.candidate = id
+        } else if op == "up" && row > 0 {
+            cfg.order[row] = cfg.order[row - 1]
+            cfg.order[row - 1] = id
+        } else if op == "down" && row < last {
+            cfg.order[row] = cfg.order[row + 1]
+            cfg.order[row + 1] = id
+        }
+    }
+    cfg.header = language_code(cfg.order[0])
+    for i in 1..cfg.count { cfg.header = cfg.header + "," + language_code(cfg.order[i]) }
+}
+
+struct Accessibility {
+    font_family: int
+    font_size: int
+    contrast_mode: int
+    contrast_palette: int
+    text_zoom: bool
+    media_keys: bool
+    auto_scroll: bool
+    scrollbars: bool
+    underline_links: bool
+    smooth_scroll: bool
+}
+
+struct AIControls {
+    blocked: bool
+    translation_blocked: bool
+    chat_mode: int
+    provider: int
+}
+
+fn chat_enabled(ai: AIControls) -> bool {
+    return !ai.blocked && ai.chat_mode == 1
+}
+
+fn chat_name(id: int) -> str {
+    if id == 1 { return "Claude" }
+    if id == 2 { return "Copilot" }
+    if id == 3 { return "Gemini" }
+    if id == 4 { return "Le Chat" }
+    return "ChatGPT"
+}
+
+fn chat_url(id: int) -> str {
+    if id == 1 { return "https://claude.ai/" }
+    if id == 2 { return "https://copilot.microsoft.com/" }
+    if id == 3 { return "https://gemini.google.com/" }
+    if id == 4 { return "https://chat.mistral.ai/" }
+    return "https://chatgpt.com/"
+}
+
+struct PermissionsData {
+    block_popups: bool
+    warn_extensions: bool
+    tech_local: bool
+    recommendations: bool
+    studies_local: bool
+    stability_checks: bool
+    daily_usage: bool
+    crash_logs: bool
+    labs_ime_urlbar: bool
+}
+
+struct BrowserSettings {
+    ai: AIControls
+    vertical_tabs: bool
+    show_sidebar: bool
+    reader_tabs: bool
+    follow_tab: bool
+    preview_tabs: bool
+    confirm_multiple: bool
+    preview_links: bool
+    caret_mode: bool
+    encrypted_media: bool
+    page_cache: bool
+    web_scheme: int
+    access: Accessibility
+    min_font_px: int
+    show_badge: bool
+    show_status: bool
+    show_dots: bool
+    local_home: bool
+    offer_login: bool
+    fill_login: bool
+    generate_passwords: bool
+    fill_address: bool
+    fill_payment: bool
+    home_url: str
+    secondary_home_url: str
+    download_dir: str
+    download_rules: str
+    restore_session_on_start: bool
+    hardware_accel: bool
+    perms_data: PermissionsData
+    languages: Languages
+    default_zoom_pct: int
+}
+
+fn init_perms_data() -> PermissionsData {
+    return PermissionsData {
+        block_popups: true,
+        warn_extensions: true,
+        tech_local: false,
+        recommendations: false,
+        studies_local: false,
+        stability_checks: true,
+        daily_usage: false,
+        crash_logs: false,
+        labs_ime_urlbar: false
+    }
+}
+
+fn reset_labs_defaults(s: mut BrowserSettings) {
+    s.perms_data.labs_ime_urlbar = false
+}
+
+fn urlbar_results_allowed(s: BrowserSettings, suggest_on: bool, ime_composing: bool) -> bool {
+    if ime_composing {
+        return s.perms_data.labs_ime_urlbar
+    }
+    return suggest_on || s.perms_data.labs_ime_urlbar
+}
+
+fn init() -> BrowserSettings {
+    return BrowserSettings {
+        ai: AIControls { blocked: false, translation_blocked: false, chat_mode: 0, provider: 0 },
+        vertical_tabs: false,
+        show_sidebar: false,
+        reader_tabs: false,
+        follow_tab: false,
+        preview_tabs: true,
+        confirm_multiple: true,
+        preview_links: true,
+        caret_mode: false,
+        encrypted_media: true,
+        page_cache: true,
+        access: Accessibility {
+            font_family: 0,
+            font_size: 16,
+            contrast_mode: 1,
+            contrast_palette: 0,
+            text_zoom: false,
+            media_keys: true,
+            auto_scroll: true,
+            scrollbars: false,
+            underline_links: false,
+            smooth_scroll: true
+        },
+        web_scheme: 0, min_font_px: 0, show_badge: true, show_status: true, show_dots: true, local_home: false,
+        offer_login: false, fill_login: false, generate_passwords: true,
+        fill_address: false, fill_payment: false,
+        home_url: "phx://home",
+        secondary_home_url: "https://duckduckgo.com",
+        download_dir: "",
+        download_rules: "01101010",
+        restore_session_on_start: true,
+        hardware_accel: true,
+        perms_data: init_perms_data(),
+        languages: init_languages(),
+        default_zoom_pct: 100
+    }
+}
+
+fn form_flags(s: BrowserSettings) -> str {
+    let login: str = s.offer_login ? "1" : "0"
+    return login + (s.fill_login ? "1" : "0") + (s.generate_passwords ? "1" : "0") + (s.fill_payment ? "1" : "0") + (s.fill_address ? "1" : "0")
+}
+
+fn set_home_url(s: mut BrowserSettings, url: str) -> bool {
+    let cleaned: str = str_utils.trim_str(url)
+    if str_utils.slen(cleaned) == 0 { return false }
+    s.home_url = cleaned
+    return true
+}
+
+fn set_secondary_home_url(s: mut BrowserSettings, url: str) -> bool {
+    let cleaned: str = str_utils.trim_str(url)
+    if str_utils.slen(cleaned) == 0 { return false }
+    s.secondary_home_url = cleaned
+    return true
+}
+
+// XML, AVIF, WebP, mailto, PDF, SVG, demander le dossier, autres fichiers.
+fn download_action(s: BrowserSettings, idx: int) -> int {
+    if idx < 0 || idx >= 8 { return -1 }
+    return STR.BYTE(s.download_rules, idx) - 48
+}
+
+fn set_download_action(s: mut BrowserSettings, idx: int, code: int) -> bool {
+    if idx < 0 || idx >= 8 || code < 0 || code > 2 { return false }
+    if (idx == 3 || idx == 6) && code == 2 { return false }
+    if idx == 7 && code == 1 { return false }
+    s.download_rules = str_utils.slice_range(s.download_rules, 0, idx) + str_utils.int_to_str(code) + str_utils.slice_range(s.download_rules, idx + 1, 8)
+    return true
+}
+
+fn download_label(idx: int) -> str {
+    if idx == 0 { return "Document XML" }
+    if idx == 1 { return "Image AVIF" }
+    if idx == 2 { return "Image WebP" }
+    if idx == 3 { return "Lien mailto" }
+    if idx == 4 { return "Document PDF" }
+    return "Image vectorielle SVG"
+}
+
+fn matches_download(idx: int, query: str) -> bool {
+    if query == "" { return true }
+    let mut keys: str = "image vectorielle svg"
+    if idx == 0 { keys = "document xml" }
+    if idx == 1 { keys = "image avif" }
+    if idx == 2 { keys = "image webp" }
+    if idx == 3 { keys = "lien mailto messagerie" }
+    if idx == 4 { keys = "document pdf" }
+    return str_utils.find_substr(keys, query, 0) >= 0
+}
+
+fn set_download_dir(s: mut BrowserSettings, path: str) -> bool {
+    let cleaned: str = str_utils.trim_str(path)
+    if str_utils.slen(cleaned) == 0 { return false }
+    s.download_dir = cleaned
+    return true
+}
+
+fn toggle_option(s: mut BrowserSettings, key: str) -> SettingsToggleResult {
+    if key == "restore_session" { s.restore_session_on_start = !s.restore_session_on_start; return SettingsToggleResult { ok: true, value: s.restore_session_on_start } }
+    if key == "hardware_accel" { s.hardware_accel = !s.hardware_accel; return SettingsToggleResult { ok: true, value: s.hardware_accel } }
+    if key == "block_popups" { s.perms_data.block_popups = !s.perms_data.block_popups; return SettingsToggleResult { ok: true, value: s.perms_data.block_popups } }
+    return SettingsToggleResult { ok: false, value: false }
+}
+
+fn reset_defaults(s: mut BrowserSettings) {
+    let def = init()
+    s.vertical_tabs = def.vertical_tabs
+    s.show_sidebar = def.show_sidebar
+    s.reader_tabs = def.reader_tabs
+    s.follow_tab = def.follow_tab
+    s.preview_tabs = def.preview_tabs
+    s.confirm_multiple = def.confirm_multiple
+    s.preview_links = def.preview_links
+    s.caret_mode = def.caret_mode
+    s.encrypted_media = def.encrypted_media
+    s.page_cache = def.page_cache
+    s.web_scheme = def.web_scheme
+    s.access = def.access
+    s.min_font_px = def.min_font_px
+    s.show_badge = def.show_badge
+    s.show_status = def.show_status
+    s.show_dots = def.show_dots
+    s.local_home = def.local_home
+    s.offer_login = def.offer_login
+    s.fill_login = def.fill_login
+    s.generate_passwords = def.generate_passwords
+    s.fill_address = def.fill_address
+    s.fill_payment = def.fill_payment
+    s.home_url = def.home_url
+    s.secondary_home_url = def.secondary_home_url
+    s.download_dir = def.download_dir
+    s.download_rules = def.download_rules
+    s.restore_session_on_start = def.restore_session_on_start
+    s.hardware_accel = def.hardware_accel
+    s.perms_data = def.perms_data
+    s.ai = def.ai
+    s.languages = def.languages
+    s.default_zoom_pct = def.default_zoom_pct
+}
+
+fn render_page_html(s: BrowserSettings) -> str {
+    let mut html: str = "<html><body><h1>Parametres (phx://settings)</h1>"
+    html = html + "<li><b>1re page d'accueil :</b> <code>" + s.home_url + "</code></li>"
+    html = html + "<li><b>2e page d'accueil :</b> <code>" + s.secondary_home_url + "</code></li>"
+    html = html + "<li><b>Dossier de telechargement :</b> <code>" + s.download_dir + "</code></li>"
+    html = html + "<li><b>Restauration session :</b> " + (s.restore_session_on_start ? "ACTIVE" : "INACTIVE") + "</li>"
+    html = html + "<li><b>Acceleration materielle :</b> " + (s.hardware_accel ? "ACTIVE" : "INACTIVE") + "</li>"
+    html = html + "<li><b>Blocage pop-ups :</b> " + (s.perms_data.block_popups ? "ACTIF" : "INACTIF") + "</li>"
+    html = html + "<li><b>Langue :</b> " + s.languages.header + "</li>"
+    html = html + "<li><b>Zoom par defaut :</b> " + str_utils.int_to_str(s.default_zoom_pct) + "%</li>"
+    return html + "</body></html>"
+}
+
+}

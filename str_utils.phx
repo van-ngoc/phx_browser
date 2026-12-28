@@ -1,0 +1,135 @@
+// Utilitaires de chaînes déterministes zéro-GC basés sur les primitives natives STR.* de phxc
+module str_utils {
+
+fn slen(s: str) -> int {
+    return STR.LEN(s)
+}
+
+fn is_space(b: int) -> bool {
+    return b == 32 || b == 9 || b == 10 || b == 13
+}
+
+fn slice_range(s: str, start: int, end_idx: int) -> str {
+    let n: int = STR.LEN(s)
+    let a: int = (start < 0) ? 0 : start
+    let b: int = (end_idx > n) ? n : end_idx
+    if b <= a { return "" }
+    return STR.SLICE(s, a, b - a)
+}
+
+fn trim_str(s: str) -> str {
+    let n: int = STR.LEN(s)
+    if n <= 0 { return "" }
+    let mut start: int = 0
+    while start < n && is_space(STR.BYTE(s, start)) {
+        start = start + 1
+    }
+    if start >= n { return "" }
+    let mut end_idx: int = n
+    while end_idx > start && is_space(STR.BYTE(s, end_idx - 1)) {
+        end_idx = end_idx - 1
+    }
+    return STR.SLICE(s, start, end_idx - start)
+}
+
+fn find_substr(haystack: str, needle: str, from_idx: int) -> int {
+    let hlen: int = STR.LEN(haystack)
+    let nlen: int = STR.LEN(needle)
+    if nlen <= 0 { return (from_idx >= 0) ? from_idx : 0 }
+    let start: int = (from_idx < 0) ? 0 : from_idx
+    if start + nlen > hlen { return -1 }
+    let limit: int = hlen - nlen + 1
+    let first: int = STR.BYTE(needle, 0)
+    for i in start..limit {
+        if STR.BYTE(haystack, i) == first && STR.SLICE(haystack, i, nlen) == needle {
+            return i
+        }
+    }
+    return -1
+}
+
+fn starts_with(s: str, prefix: str) -> bool {
+    let plen: int = STR.LEN(prefix)
+    if STR.LEN(s) < plen { return false }
+    return STR.SLICE(s, 0, plen) == prefix
+}
+
+fn strip_tags(s: str) -> str {
+    let n: int = STR.LEN(s)
+    let mut out: str = ""
+    let mut start: int = 0
+    for i in 0..n {
+        let b: int = STR.BYTE(s, i)
+        if b == 60 && start >= 0 {
+            out = out + STR.SLICE(s, start, i - start)
+            start = -1
+        } else if b == 62 {
+            if start >= 0 { out = out + STR.SLICE(s, start, i - start) }
+            start = i + 1
+        }
+    }
+    if start == 0 { return trim_str(s) }
+    if start > 0 && start < n { out = out + STR.SLICE(s, start, n - start) }
+    return trim_str(out)
+}
+
+fn shell_quote(s: str) -> str {
+    let n: int = STR.LEN(s)
+    let mut out: str = "'"
+    for i in 0..n {
+        let b: int = STR.BYTE(s, i)
+        if b == 39 {
+            out = out + "'\\''"
+        } else if b != 10 && b != 13 && b != 0 {
+            out = out + STR.SLICE(s, i, 1)
+        }
+    }
+    return out + "'"
+}
+
+fn url_encode_query(s: str) -> str {
+    let clean: str = trim_str(s)
+    let n: int = STR.LEN(clean)
+    let mut out: str = ""
+    for i in 0..n {
+        let b: int = STR.BYTE(clean, i)
+        if b == 32 {
+            out = out + "+"
+        } else if b == 37 {
+            out = out + "%25"
+        } else if b == 38 {
+            out = out + "%26"
+        } else if b == 61 {
+            out = out + "%3D"
+        } else if b == 43 {
+            out = out + "%2B"
+        } else if b == 35 {
+            out = out + "%23"
+        } else {
+            out = out + STR.SLICE(clean, i, 1)
+        }
+    }
+    return out
+}
+
+fn parse_uint(s: str) -> int {
+    let clean: str = trim_str(s)
+    let n: int = STR.LEN(clean)
+    if n <= 0 { return 0 }
+    let mut val: int = 0
+    for i in 0..n {
+        let b: int = STR.BYTE(clean, i)
+        if b >= 48 && b <= 57 {
+            val = (val * 10) + (b - 48)
+        } else {
+            break
+        }
+    }
+    return val
+}
+
+fn int_to_str(v: int) -> str {
+    return "" + v
+}
+
+}

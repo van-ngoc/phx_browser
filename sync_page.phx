@@ -1,0 +1,101 @@
+// Page système phx://sync : configuration locale de synchronisation chiffrée (zéro-GC)
+module sync_page
+
+enum SyncScope {
+    BOOKMARKS,
+    HISTORY,
+    SETTINGS,
+    NOTES,
+    TASKS
+}
+
+struct SyncConfig {
+    enabled: bool
+    local_only: bool
+    device_name: str
+    endpoint_url: str
+    sync_bookmarks: bool
+    sync_history: bool
+    sync_settings: bool
+    sync_notes: bool
+    sync_tasks: bool
+    last_sync_count: int
+}
+
+fn init() -> SyncConfig {
+    return SyncConfig {
+        enabled: false,
+        local_only: true,
+        device_name: "phoenix-workstation",
+        endpoint_url: "",
+        sync_bookmarks: true,
+        sync_history: false,
+        sync_settings: true,
+        sync_notes: true,
+        sync_tasks: true,
+        last_sync_count: 0
+    }
+}
+
+fn toggle_enabled(sc: mut SyncConfig) -> bool {
+    sc.enabled = !sc.enabled
+    return sc.enabled
+}
+
+fn set_endpoint(sc: mut SyncConfig, url: str) -> bool {
+    let u: str = trim(url)
+    if len(u) == 0 {
+        sc.endpoint_url = ""
+        sc.local_only = true
+        return true
+    }
+    sc.endpoint_url = u
+    sc.local_only = false
+    return true
+}
+
+fn toggle_scope(sc: mut SyncConfig, key: str) -> (bool, bool) {
+    let k: str = trim(key)
+    if k == "bookmarks" {
+        sc.sync_bookmarks = !sc.sync_bookmarks
+        return (true, sc.sync_bookmarks)
+    } else if k == "history" {
+        sc.sync_history = !sc.sync_history
+        return (true, sc.sync_history)
+    } else if k == "settings" {
+        sc.sync_settings = !sc.sync_settings
+        return (true, sc.sync_settings)
+    } else if k == "notes" {
+        sc.sync_notes = !sc.sync_notes
+        return (true, sc.sync_notes)
+    } else if k == "tasks" {
+        sc.sync_tasks = !sc.sync_tasks
+        return (true, sc.sync_tasks)
+    }
+    return (false, false)
+}
+
+fn record_sync(sc: mut SyncConfig) -> int {
+    sc.last_sync_count = sc.last_sync_count + 1
+    return sc.last_sync_count
+}
+
+fn render_page_html(sc: SyncConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Synchronisation locale (phx://sync)</h1>"
+    html = html + "<li><b>Statut :</b> " + (sc.enabled ? "ACTIVE" : "DESACTIVEE") + "</li>"
+    html = html + "<li><b>Mode :</b> " + (sc.local_only ? "Local uniquement (hors-ligne)" : "Serveur distant") + "</li>"
+    html = html + "<li><b>Appareil :</b> <code>" + sc.device_name + "</code></li>"
+    if len(sc.endpoint_url) > 0 {
+        html = html + "<li><b>Point de terminaison :</b> <code>" + sc.endpoint_url + "</code></li>"
+    }
+    html = html + "<li><b>Synchronisations effectuees :</b> " + str(sc.last_sync_count) + "</li>"
+    html = html + "<h2>Elements inclus</h2>"
+    html = html + "<li>Favoris : <b>" + (sc.sync_bookmarks ? "OUI" : "NON") + "</b></li>"
+    html = html + "<li>Historique : <b>" + (sc.sync_history ? "OUI" : "NON") + "</b></li>"
+    html = html + "<li>Parametres : <b>" + (sc.sync_settings ? "OUI" : "NON") + "</b></li>"
+    html = html + "<li>Notes : <b>" + (sc.sync_notes ? "OUI" : "NON") + "</b></li>"
+    html = html + "<li>Taches : <b>" + (sc.sync_tasks ? "OUI" : "NON") + "</b></li>"
+    html = html + "</body></html>"
+    return html
+}

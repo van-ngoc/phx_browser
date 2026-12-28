@@ -1,0 +1,86 @@
+// Page système phx://sessions : gestionnaire local de sauvegarde et restauration de sessions (zéro-GC)
+module sessions_page
+
+struct SessionEntry {
+    id: str
+    name: str
+    tab_count: int
+    urls: list<str>
+    pinned: bool
+}
+
+struct SessionsConfig {
+    auto_restore: bool
+    items: list<SessionEntry>
+}
+
+fn init() -> SessionsConfig {
+    return SessionsConfig {
+        auto_restore: true,
+        items: [
+            SessionEntry {
+                id: "startup_default",
+                name: "Session de demarrage",
+                tab_count: 2,
+                urls: ["phx://home", "phx://duckduck"],
+                pinned: true
+            }
+        ]
+    }
+}
+
+fn toggle_auto_restore(sc: mut SessionsConfig) -> bool {
+    sc.auto_restore = !sc.auto_restore
+    return sc.auto_restore
+}
+
+fn save_session(sc: mut SessionsConfig, id: str, name: str, urls: list<str>) -> bool {
+    let sid: str = trim(id)
+    let sname: str = trim(name)
+    if len(sid) == 0 || len(sname) == 0 { return false }
+
+    for i in 0..len(sc.items) {
+        if sc.items[i].id == sid {
+            sc.items[i].name = sname
+            sc.items[i].urls = urls
+            sc.items[i].tab_count = len(urls)
+            return true
+        }
+    }
+
+    sc.items.push(SessionEntry {
+        id: sid,
+        name: sname,
+        tab_count: len(urls),
+        urls: urls,
+        pinned: false
+    })
+    return true
+}
+
+fn remove_session(sc: mut SessionsConfig, id: str) -> bool {
+    let target: str = trim(id)
+    for i in 0..len(sc.items) {
+        if sc.items[i].id == target {
+            if sc.items[i].pinned { return false }
+            sc.items.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn render_page_html(sc: SessionsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Sessions locales (phx://sessions)</h1>"
+    html = html + "<li><b>Restauration automatique au demarrage :</b> " + (sc.auto_restore ? "ACTIVE" : "DESACTIVEE") + "</li>"
+    html = html + "<li><b>Sessions sauvegardees :</b> " + str(len(sc.items)) + "</li>"
+    html = html + "<h2>Liste des sessions</h2>"
+    for s in sc.items {
+        let badge: str = s.pinned ? "[EPINGL.]" : "[ ]"
+        html = html + "<li>" + badge + " <b>" + s.name + "</b> (<code>" + s.id + "</code>) — "
+            + str(s.tab_count) + " onglet(s)</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}
