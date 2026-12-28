@@ -1,0 +1,64 @@
+// Page système phx://performance : métriques locales de rendu et de navigation (zéro-GC)
+module performance_page
+
+struct PerfSample {
+    label: str
+    duration_ms: int
+    dom_nodes: int
+}
+
+struct PerfStore {
+    max_samples: int
+    samples: list<PerfSample>
+}
+
+fn init() -> PerfStore {
+    return PerfStore {
+        max_samples: 64,
+        samples: []
+    }
+}
+
+fn record_sample(ps: mut PerfStore, label: str, duration_ms: int, dom_nodes: int) {
+    if len(ps.samples) >= ps.max_samples {
+        ps.samples.remove_at(0)
+    }
+    ps.samples.push(PerfSample {
+        label: trim(label),
+        duration_ms: (duration_ms >= 0) ? duration_ms : 0,
+        dom_nodes: (dom_nodes >= 0) ? dom_nodes : 0
+    })
+}
+
+fn avg_duration_ms(ps: PerfStore) -> int {
+    if len(ps.samples) == 0 { return 0 }
+    let mut sum: int = 0
+    for s in ps.samples {
+        sum = sum + s.duration_ms
+    }
+    return sum / len(ps.samples)
+}
+
+fn clear(ps: mut PerfStore) -> int {
+    let removed: int = len(ps.samples)
+    ps.samples = []
+    return removed
+}
+
+fn render_page_html(ps: PerfStore) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Performances locales (phx://performance)</h1>"
+    html = html + "<p>Echantillons : <b>" + str(len(ps.samples)) + "</b> / " + str(ps.max_samples)
+        + " | Moyenne : <b>" + str(avg_duration_ms(ps)) + " ms</b></p>"
+
+    if len(ps.samples) == 0 {
+        html = html + "<p>Aucune mesure enregistree dans cette session.</p>"
+    } else {
+        for s in ps.samples {
+            html = html + "<li><b>" + s.label + "</b> — " + str(s.duration_ms) + " ms | " + str(s.dom_nodes) + " noeuds DOM</li>"
+        }
+    }
+
+    html = html + "</body></html>"
+    return html
+}

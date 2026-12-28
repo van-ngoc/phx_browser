@@ -1,0 +1,247 @@
+// Page système phx://permissions : gestionnaire des permissions par catégorie et par site en mémoire (zéro-GC)
+module permissions_page {
+
+import str_utils
+
+enum PermState { ASK, ALLOW, DENY }
+
+struct PermissionRule {
+    domain: str
+    perm_name: str
+    state: PermState
+}
+
+// defaults: 9 chiffres (0=Demander / Bloquer audio, 1=Autoriser, 2=Bloquer)
+// Ordre: 0 location, 1 camera, 2 device_apps, 3 local_network, 4 microphone, 5 speaker, 6 notifications, 7 autoplay, 8 vr
+struct PermissionsStore {
+    defaults: str
+    rule_count: int
+    max_rules: int
+    rules: list<PermissionRule>
+}
+
+fn init() -> PermissionsStore {
+    return PermissionsStore {
+        defaults: "000000000",
+        rule_count: 0,
+        max_rules: 128,
+        rules: VM.ALLOC_ZERO_ARRAY(128)
+    }
+}
+
+fn perm_key(idx: int) -> str {
+    if idx == 0 { return "location" }
+    if idx == 1 { return "camera" }
+    if idx == 2 { return "device_apps" }
+    if idx == 3 { return "local_network" }
+    if idx == 4 { return "microphone" }
+    if idx == 5 { return "speaker" }
+    if idx == 6 { return "notifications" }
+    if idx == 7 { return "autoplay" }
+    if idx == 8 { return "vr" }
+    if idx == 9 { return "popups" }
+    return "extensions"
+}
+
+fn perm_title(idx: int, en: bool) -> str {
+    if idx == 0 { return en ? "Location" : "Localisation" }
+    if idx == 1 { return en ? "Camera" : "Camera" }
+    if idx == 2 { return en ? "Device apps and services" : "Applications et services de l'appareil" }
+    if idx == 3 { return en ? "Local network devices" : "Appareils du reseau local" }
+    if idx == 4 { return en ? "Microphone" : "Microphone" }
+    if idx == 5 { return en ? "Speaker" : "Haut-parleur" }
+    if idx == 6 { return en ? "Notifications" : "Notifications" }
+    if idx == 7 { return en ? "Autoplay" : "Lecture automatique" }
+    if idx == 8 { return en ? "Virtual reality" : "Realite virtuelle" }
+    if idx == 9 { return en ? "Pop-up and redirect exceptions" : "Exceptions des popups et redirections" }
+    return en ? "Extension install warning exceptions" : "Sites autorises a proposer des extensions"
+}
+
+fn default_policy(ps: PermissionsStore, idx: int) -> int {
+    if idx < 0 || idx >= 9 { return 0 }
+    return STR.BYTE(ps.defaults, idx) - 48
+}
+
+fn set_default_policy(ps: mut PermissionsStore, idx: int, code: int) -> bool {
+    if idx < 0 || idx >= 9 || code < 0 || code > 2 { return false }
+    ps.defaults = str_utils.slice_range(ps.defaults, 0, idx) + str_utils.int_to_str(code) + str_utils.slice_range(ps.defaults, idx + 1, 9)
+    return true
+}
+
+fn policy_label(idx: int, code: int, en: bool) -> str {
+    if idx == 7 {
+        if code == 1 { return en ? "Allow audio and video" : "Audio et video" }
+        if code == 2 { return en ? "Block audio and video" : "Bloquer audio/video" }
+        return en ? "Block audio" : "Bloquer l'audio"
+    }
+    if code == 1 { return en ? "Allow" : "Autoriser" }
+    if code == 2 { return en ? "Block" : "Bloquer" }
+    return en ? "Always ask" : "Demander"
+}
+
+fn state_label(s: PermState) -> str {
+    if s == PermState.ALLOW { return "AUTORISE" }
+    if s == PermState.DENY { return "REFUSE" }
+    return "DEMANDER"
+}
+
+fn normalize_domain(raw: str) -> str {
+    let mut s: str = str_utils.trim_str(raw)
+    if str_utils.starts_with(s, "https://") {
+        s = str_utils.slice_range(s, 8, str_utils.slen(s))
+    } else if str_utils.starts_with(s, "http://") {
+        s = str_utils.slice_range(s, 7, str_utils.slen(s))
+    }
+    let slash: int = str_utils.find_substr(s, "/", 0)
+    if slash >= 0 { s = str_utils.slice_range(s, 0, slash) }
+    let qpos: int = str_utils.find_substr(s, "?", 0)
+    if qpos >= 0 { s = str_utils.slice_range(s, 0, qpos) }
+    let hpos: int = str_utils.find_substr(s, "#", 0)
+    if hpos >= 0 { s = str_utils.slice_range(s, 0, hpos) }
+    let n: int = str_utils.slen(s)
+    if n == 0 || n > 253 { return "" }
+    let mut out: str = ""
+    for i in 0..n {
+        let b: int = STR.BYTE(s, i)
+        if (b >= 65 && b <= 90) {
+            out = out + STR.SLICE("abcdefghijklmnopqrstuvwxyz", b - 65, 1)
+        } else if (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 46 || b == 45 || b == 58 {
+            out = out + STR.SLICE(s, i, 1)
+        } else {
+            return ""
+        }
+    }
+    if out != "localhost" && !str_utils.starts_with(out, "localhost:") && str_utils.find_substr(out, ".", 0) < 0 {
+        return ""
+    }
+    return out
+}
+
+fn set_permission(ps: mut PermissionsStore, domain: str, perm_name: str, state: PermState) -> bool {
+    let d: str = normalize_domain(domain)
+    let p: str = str_utils.trim_str(perm_name)
+    if str_utils.slen(d) == 0 || str_utils.slen(p) == 0 { return false }
+    for i in 0..ps.rule_count {
+        if ps.rules[i].domain == d && ps.rules[i].perm_name == p {
+            ps.rules[i].state = state
+            return true
+        }
+    }
+    if ps.rule_count >= ps.max_rules { return false }
+    let idx: int = ps.rule_count
+    ps.rules[idx] = PermissionRule { domain: d, perm_name: p, state: state }
+    ps.rule_count = ps.rule_count + 1
+    return true
+}
+
+fn get_permission(ps: PermissionsStore, domain: str, perm_name: str) -> PermState {
+    let d: str = normalize_domain(domain)
+    let p: str = str_utils.trim_str(perm_name)
+    for i in 0..ps.rule_count {
+        if ps.rules[i].domain == d && ps.rules[i].perm_name == p { return ps.rules[i].state }
+    }
+    for k in 0..9 {
+        if perm_key(k) == p {
+            let def_code: int = default_policy(ps, k)
+            if def_code == 1 { return PermState.ALLOW }
+            if def_code == 2 { return PermState.DENY }
+        }
+    }
+    return PermState.ASK
+}
+
+fn remove_rule(ps: mut PermissionsStore, domain: str, perm_name: str) -> bool {
+    let d: str = normalize_domain(domain)
+    let p: str = str_utils.trim_str(perm_name)
+    for i in 0..ps.rule_count {
+        if ps.rules[i].domain == d && ps.rules[i].perm_name == p {
+            let last: int = ps.rule_count - 1
+            for j in i..last {
+                ps.rules[j] = ps.rules[j + 1]
+            }
+            ps.rule_count = last
+            return true
+        }
+    }
+    return false
+}
+
+fn clear_kind(ps: mut PermissionsStore, perm_name: str) -> int {
+    let p: str = str_utils.trim_str(perm_name)
+    let mut kept_count: int = 0
+    let mut removed: int = 0
+    for i in 0..ps.rule_count {
+        if ps.rules[i].perm_name == p {
+            removed = removed + 1
+        } else {
+            ps.rules[kept_count] = ps.rules[i]
+            kept_count = kept_count + 1
+        }
+    }
+    ps.rule_count = kept_count
+    return removed
+}
+
+fn count_kind(ps: PermissionsStore, perm_name: str) -> int {
+    let p: str = str_utils.trim_str(perm_name)
+    let mut cnt: int = 0
+    for i in 0..ps.rule_count {
+        if ps.rules[i].perm_name == p { cnt = cnt + 1 }
+    }
+    return cnt
+}
+
+fn revoke_domain(ps: mut PermissionsStore, domain: str) -> int {
+    let d: str = normalize_domain(domain)
+    let mut kept_count: int = 0
+    let mut removed: int = 0
+    for i in 0..ps.rule_count {
+        if ps.rules[i].domain == d {
+            removed = removed + 1
+        } else {
+            ps.rules[kept_count] = ps.rules[i]
+            kept_count = kept_count + 1
+        }
+    }
+    ps.rule_count = kept_count
+    return removed
+}
+
+fn clear_all(ps: mut PermissionsStore) -> int {
+    let removed: int = ps.rule_count
+    ps.rule_count = 0
+    ps.defaults = "000000000"
+    return removed
+}
+
+fn serialize_webkit(ps: PermissionsStore, block_popups: bool, warn_extensions: bool) -> str {
+    let mut out: str = ps.defaults + "|" + (block_popups ? "1" : "0") + (warn_extensions ? "1" : "0") + "|"
+    for i in 0..ps.rule_count {
+        let r = ps.rules[i]
+        let code: str = (r.state == PermState.ALLOW) ? "1" : ((r.state == PermState.DENY) ? "2" : "0")
+        if i > 0 { out = out + ";" }
+        out = out + r.domain + "," + r.perm_name + "," + code
+    }
+    return out
+}
+
+fn render_page_html(ps: PermissionsStore) -> str {
+    let mut html: str = "<html><body><h1>Permissions par site (phx://permissions)</h1>"
+    html = html + "<p>Exceptions actives : <b>" + str_utils.int_to_str(ps.rule_count) + "</b> | Politiques configurables dans phx://settings (Autorisations et donnees)</p>"
+    html = html + "<h2>Politiques par defaut</h2>"
+    for k in 0..9 {
+        html = html + "<li><b>" + perm_title(k, false) + "</b> — " + policy_label(k, default_policy(ps, k), false) + "</li>"
+    }
+    html = html + "<h2>Exceptions enregistrees par site</h2>"
+    if ps.rule_count == 0 {
+        html = html + "<p>Aucune exception specifique enregistree.</p>"
+    } else {
+        for i in 0..ps.rule_count {
+            let r = ps.rules[i]
+            html = html + "<li>[" + state_label(r.state) + "] <b>" + r.domain + "</b> — " + r.perm_name + "</li>"
+        }
+    }
+    return html + "</body></html>"
+}
+
+}
