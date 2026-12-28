@@ -1,0 +1,18 @@
+// Page système phx://changelog : historique local des versions de Phoenix Browser (zéro-GC)
+module changelog_page {
+
+fn render_page_html() -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Journal des versions (phx://changelog)</h1>"
+    html = html + "<p>Versions documentees : <b>1</b></p>"
+    html = html + "<h2>v1.0.0 — 2026-12-26</h2>"
+    html = html + "<li>Architecture Zero-GC deterministe autour de BrowserUI, dom_html, history_store et toast.</li>"
+    html = html + "<li>Fenetre graphique native OpenGL/GLFW avec barre des 9 menus et panneau lateral.</li>"
+    html = html + "<li>Double page d'accueil au demarrage : Phoenix Browser (phx://home) et DuckDuck Search (https://duckduckgo.com).</li>"
+    html = html + "<li>Pages systeme locales : history, bookmarks, downloads, privacy, cookies, permissions, certificates, network, storage, cache, themes, settings.</li>"
+    html = html + "<li>Aide et maintenance : diagnostics, memory, system, about, shortcuts, urls, help, license et changelog.</li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}
