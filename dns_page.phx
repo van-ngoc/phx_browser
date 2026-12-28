@@ -1,0 +1,78 @@
+// Page système phx://dns : résolveur DNS local / DNS-over-HTTPS (zéro-GC)
+module dns_page
+
+struct DnsCacheEntry {
+    host: str
+    ip: str
+    ttl_sec: int
+}
+
+struct DnsConfig {
+    doh_enabled: bool
+    provider: str
+    cache: list<DnsCacheEntry>
+}
+
+fn init() -> DnsConfig {
+    return DnsConfig {
+        doh_enabled: true,
+        provider: "https://dns.quad9.net/dns-query",
+        cache: [
+            DnsCacheEntry { host: "localhost", ip: "127.0.0.1", ttl_sec: 3600 },
+            DnsCacheEntry { host: "phx.local", ip: "127.0.0.1", ttl_sec: 3600 }
+        ]
+    }
+}
+
+fn set_provider(dc: mut DnsConfig, url: str) -> bool {
+    let u: str = trim(url)
+    if len(u) == 0 { return false }
+    dc.provider = u
+    return true
+}
+
+fn toggle_doh(dc: mut DnsConfig) -> bool {
+    dc.doh_enabled = !dc.doh_enabled
+    return dc.doh_enabled
+}
+
+fn put_entry(dc: mut DnsConfig, host: str, ip: str, ttl_sec: int) -> bool {
+    let h: str = trim(host)
+    let addr: str = trim(ip)
+    if len(h) == 0 || len(addr) == 0 { return false }
+    let ttl: int = (ttl_sec > 0) ? ttl_sec : 60
+
+    for i in 0..len(dc.cache) {
+        if dc.cache[i].host == h {
+            dc.cache[i].ip = addr
+            dc.cache[i].ttl_sec = ttl
+            return true
+        }
+    }
+    dc.cache.push(DnsCacheEntry { host: h, ip: addr, ttl_sec: ttl })
+    return true
+}
+
+fn flush_cache(dc: mut DnsConfig) -> int {
+    let removed: int = len(dc.cache)
+    dc.cache = []
+    return removed
+}
+
+fn render_page_html(dc: DnsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>DNS & DNS-over-HTTPS (phx://dns)</h1>"
+    html = html + "<li><b>DoH actif :</b> " + (dc.doh_enabled ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Fournisseur :</b> <code>" + dc.provider + "</code></li>"
+    html = html + "<h2>Cache DNS local (" + str(len(dc.cache)) + " entree(s))</h2>"
+
+    if len(dc.cache) == 0 {
+        html = html + "<p>Cache DNS vide.</p>"
+    } else {
+        for e in dc.cache {
+            html = html + "<li><code>" + e.host + "</code> -> <b>" + e.ip + "</b> (TTL : " + str(e.ttl_sec) + "s)</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}

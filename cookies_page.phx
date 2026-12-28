@@ -1,0 +1,95 @@
+// Page système phx://cookies : gestionnaire de cookies en mémoire
+module cookies_page {
+
+import str_utils
+
+struct CookieItem {
+    id: int
+    domain: str
+    name: str
+    value_masked: str
+    http_only: bool
+    secure: bool
+}
+
+struct CookieStore {
+    next_id: int
+    block_third_party: bool
+    item_count: int
+    max_items: int
+    items: list<CookieItem>
+}
+
+fn init() -> CookieStore {
+    return CookieStore {
+        next_id: 1,
+        block_third_party: true,
+        item_count: 0,
+        max_items: 128,
+        items: VM.ALLOC_ZERO_ARRAY(128)
+    }
+}
+
+fn set_cookie(cs: mut CookieStore, domain: str, name: str, value: str, http_only: bool, secure: bool) -> int {
+    let d: str = str_utils.trim_str(domain)
+    let n: str = str_utils.trim_str(name)
+    if str_utils.slen(d) == 0 || str_utils.slen(n) == 0 { return -1 }
+
+    let masked: str = (str_utils.slen(value) > 0) ? "***" : ""
+    for i in 0..cs.item_count {
+        if cs.items[i].domain == d && cs.items[i].name == n {
+            cs.items[i].value_masked = masked
+            cs.items[i].http_only = http_only
+            cs.items[i].secure = secure
+            return cs.items[i].id
+        }
+    }
+
+    if cs.item_count >= cs.max_items { return -1 }
+    let id: int = cs.next_id
+    cs.next_id = cs.next_id + 1
+    let idx: int = cs.item_count
+    cs.items[idx] = CookieItem { id: id, domain: d, name: n, value_masked: masked, http_only: http_only, secure: secure }
+    cs.item_count = cs.item_count + 1
+    return id
+}
+
+fn remove_by_domain(cs: mut CookieStore, domain: str) -> int {
+    let d: str = str_utils.trim_str(domain)
+    let mut kept_count: int = 0
+    let mut removed: int = 0
+    for i in 0..cs.item_count {
+        if cs.items[i].domain == d {
+            removed = removed + 1
+        } else {
+            cs.items[kept_count] = cs.items[i]
+            kept_count = kept_count + 1
+        }
+    }
+    cs.item_count = kept_count
+    return removed
+}
+
+fn clear_all(cs: mut CookieStore) -> int {
+    let removed: int = cs.item_count
+    cs.item_count = 0
+    return removed
+}
+
+fn render_page_html(cs: CookieStore) -> str {
+    let policy: str = cs.block_third_party ? "BLOQUES" : "AUTORISES"
+    let mut html: str = "<html><body><h1>Cookies en memoire (phx://cookies)</h1>"
+    html = html + "<p>Cookies : " + str_utils.int_to_str(cs.item_count) + " | Cookies tiers : <b>" + policy + "</b></p>"
+    if cs.item_count == 0 {
+        html = html + "<p>Aucun cookie stocke dans cette session.</p>"
+    } else {
+        for i in 0..cs.item_count {
+            let it = cs.items[i]
+            let flags: str = (it.http_only ? "HttpOnly " : "") + (it.secure ? "Secure" : "")
+            html = html + "<li><b>" + it.domain + "</b> — " + it.name + "=" + it.value_masked + " <i>[" + str_utils.trim_str(flags) + "]</i></li>"
+        }
+    }
+    return html + "</body></html>"
+}
+
+}

@@ -1,0 +1,128 @@
+// Parseur HTML minimaliste local en mémoire (extraction de titre, paragraphes, listes et liens, zéro GC)
+module dom_html {
+
+import str_utils
+
+struct DomNode {
+    tag: str
+    text: str
+    href: str
+}
+
+struct Document {
+    title: str
+    raw_html: str
+    node_count: int
+    max_nodes: int
+    nodes: list<DomNode>
+}
+
+fn empty() -> Document {
+    return Document {
+        title: "Nouvel onglet",
+        raw_html: "",
+        node_count: 0,
+        max_nodes: 128,
+        nodes: VM.ALLOC_ZERO_ARRAY(128)
+    }
+}
+
+fn extract_href(fragment: str) -> str {
+    let a_start: int = str_utils.find_substr(fragment, "<a href='", 0)
+    if a_start < 0 { return "" }
+    let href_end: int = str_utils.find_substr(fragment, "'>", a_start + 9)
+    if href_end < 0 { return "" }
+    return str_utils.slice_range(fragment, a_start + 9, href_end)
+}
+
+fn parse(html: str) -> Document {
+    let mut title: str = "Page locale"
+    let max_nodes: int = 128
+    let mut nodes = VM.ALLOC_ZERO_ARRAY(128)
+    let mut node_count: int = 0
+
+    let mut pos: int = 0
+    let html_len: int = str_utils.slen(html)
+
+    while pos < html_len && node_count < max_nodes {
+        let lt: int = str_utils.find_substr(html, "<", pos)
+        if lt < 0 { break }
+
+        if STR.SLICE(html, lt, 4) == "<h1>" {
+            let end_idx: int = str_utils.find_substr(html, "</h1>", lt + 4)
+            if end_idx < 0 { break }
+            let txt: str = str_utils.strip_tags(str_utils.slice_range(html, lt + 4, end_idx))
+            if str_utils.slen(txt) > 0 {
+                title = txt
+                nodes[node_count] = DomNode { tag: "h1", text: txt, href: "" }
+                node_count = node_count + 1
+            }
+            pos = end_idx + 5
+        } else if STR.SLICE(html, lt, 4) == "<h2>" {
+            let end_idx: int = str_utils.find_substr(html, "</h2>", lt + 4)
+            if end_idx < 0 { break }
+            let txt: str = str_utils.strip_tags(str_utils.slice_range(html, lt + 4, end_idx))
+            if str_utils.slen(txt) > 0 {
+                nodes[node_count] = DomNode { tag: "h2", text: txt, href: "" }
+                node_count = node_count + 1
+            }
+            pos = end_idx + 5
+        } else if STR.SLICE(html, lt, 3) == "<p>" {
+            let end_idx: int = str_utils.find_substr(html, "</p>", lt + 3)
+            if end_idx < 0 { break }
+            let inner: str = str_utils.slice_range(html, lt + 3, end_idx)
+            let href: str = extract_href(inner)
+            let txt: str = str_utils.strip_tags(inner)
+            if str_utils.slen(txt) > 0 {
+                let ntag: str = (str_utils.slen(href) > 0) ? "a" : "p"
+                nodes[node_count] = DomNode { tag: ntag, text: txt, href: href }
+                node_count = node_count + 1
+            }
+            pos = end_idx + 4
+        } else if STR.SLICE(html, lt, 4) == "<li>" {
+            let end_idx: int = str_utils.find_substr(html, "</li>", lt + 4)
+            if end_idx < 0 { break }
+            let inner: str = str_utils.slice_range(html, lt + 4, end_idx)
+            let href: str = extract_href(inner)
+            let txt: str = str_utils.strip_tags(inner)
+            if str_utils.slen(txt) > 0 {
+                let ntag: str = (str_utils.slen(href) > 0) ? "a" : "li"
+                nodes[node_count] = DomNode { tag: ntag, text: txt, href: href }
+                node_count = node_count + 1
+            }
+            pos = end_idx + 5
+        } else if STR.SLICE(html, lt, 9) == "<a href='" {
+            let href_end: int = str_utils.find_substr(html, "'>", lt + 9)
+            if href_end < 0 { break }
+            let a_end: int = str_utils.find_substr(html, "</a>", href_end + 2)
+            if a_end < 0 { break }
+            let href: str = str_utils.slice_range(html, lt + 9, href_end)
+            let label: str = str_utils.strip_tags(str_utils.slice_range(html, href_end + 2, a_end))
+            nodes[node_count] = DomNode { tag: "a", text: label, href: href }
+            node_count = node_count + 1
+            pos = a_end + 4
+        } else {
+            let gt: int = str_utils.find_substr(html, ">", lt + 1)
+            if gt < 0 { break }
+            pos = gt + 1
+        }
+    }
+
+    return Document {
+        title: title,
+        raw_html: html,
+        node_count: node_count,
+        max_nodes: max_nodes,
+        nodes: nodes
+    }
+}
+
+fn count_links(doc: Document) -> int {
+    let mut n: int = 0
+    for i in 0..doc.node_count {
+        if doc.nodes[i].tag == "a" { n = n + 1 }
+    }
+    return n
+}
+
+}

@@ -1,0 +1,82 @@
+// Page système phx://devtools : configuration locale des outils de développement (zéro-GC)
+module devtools_page
+
+enum DockPosition {
+    BOTTOM,
+    RIGHT,
+    DETACHED
+}
+
+struct DevToolsConfig {
+    enabled: bool
+    dock_position: DockPosition
+    preserve_log: bool
+    disable_cache: bool
+    show_fps_overlay: bool
+    log_limit: int
+}
+
+fn init() -> DevToolsConfig {
+    return DevToolsConfig {
+        enabled: true,
+        dock_position: DockPosition.BOTTOM,
+        preserve_log: false,
+        disable_cache: false,
+        show_fps_overlay: false,
+        log_limit: 500
+    }
+}
+
+fn dock_label(pos: DockPosition) -> str {
+    if pos == DockPosition.RIGHT { return "Droite" }
+    if pos == DockPosition.DETACHED { return "Fenetre detachee" }
+    return "Bas"
+}
+
+fn cycle_dock(dt: mut DevToolsConfig) -> DockPosition {
+    if dt.dock_position == DockPosition.BOTTOM {
+        dt.dock_position = DockPosition.RIGHT
+    } else if dt.dock_position == DockPosition.RIGHT {
+        dt.dock_position = DockPosition.DETACHED
+    } else {
+        dt.dock_position = DockPosition.BOTTOM
+    }
+    return dt.dock_position
+}
+
+fn toggle_option(dt: mut DevToolsConfig, key: str) -> (bool, bool) {
+    let k: str = trim(key)
+    if k == "enabled" {
+        dt.enabled = !dt.enabled
+        return (true, dt.enabled)
+    } else if k == "preserve_log" {
+        dt.preserve_log = !dt.preserve_log
+        return (true, dt.preserve_log)
+    } else if k == "disable_cache" {
+        dt.disable_cache = !dt.disable_cache
+        return (true, dt.disable_cache)
+    } else if k == "show_fps_overlay" {
+        dt.show_fps_overlay = !dt.show_fps_overlay
+        return (true, dt.show_fps_overlay)
+    }
+    return (false, false)
+}
+
+fn set_log_limit(dt: mut DevToolsConfig, limit: int) -> int {
+    let clamped: int = (limit < 50) ? 50 : ((limit > 5000) ? 5000 : limit)
+    dt.log_limit = clamped
+    return dt.log_limit
+}
+
+fn render_page_html(dt: DevToolsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Outils de developpement (phx://devtools)</h1>"
+    html = html + "<li><b>Statut :</b> " + (dt.enabled ? "ACTIFS" : "DESACTIVES") + "</li>"
+    html = html + "<li><b>Position du panneau :</b> " + dock_label(dt.dock_position) + "</li>"
+    html = html + "<li><b>Conserver les journaux :</b> " + (dt.preserve_log ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Desactiver le cache :</b> " + (dt.disable_cache ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Affichage FPS :</b> " + (dt.show_fps_overlay ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Limite des journaux :</b> " + str(dt.log_limit) + " entree(s)</li>"
+    html = html + "</body></html>"
+    return html
+}
