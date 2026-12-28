@@ -1,0 +1,104 @@
+// Page système phx://downloads : gestionnaire local des téléchargements en mémoire
+module downloads_page {
+
+import str_utils
+
+enum DownloadStatus { QUEUED, ACTIVE, DONE, FAILED, CANCELLED }
+struct DownloadItem { id: int, filename: str, url: str, size_kb: int, received_kb: int, status: DownloadStatus }
+struct DownloadsStore {
+    next_id: int
+    item_count: int
+    max_items: int
+    items: list<DownloadItem>
+}
+
+fn init() -> DownloadsStore {
+    return DownloadsStore {
+        next_id: 1,
+        item_count: 0,
+        max_items: 128,
+        items: VM.ALLOC_ZERO_ARRAY(128)
+    }
+}
+
+fn status_label(s: DownloadStatus) -> str {
+    if s == DownloadStatus.ACTIVE { return "EN COURS" }
+    if s == DownloadStatus.DONE { return "TERMINE" }
+    if s == DownloadStatus.FAILED { return "ECHEC" }
+    if s == DownloadStatus.CANCELLED { return "ANNULE" }
+    return "EN ATTENTE"
+}
+
+fn enqueue(ds: mut DownloadsStore, filename: str, url: str, size_kb: int) -> int {
+    let f: str = str_utils.trim_str(filename)
+    let u: str = str_utils.trim_str(url)
+    if str_utils.slen(f) == 0 || str_utils.slen(u) == 0 || ds.item_count >= ds.max_items { return -1 }
+    let id: int = ds.next_id
+    ds.next_id = ds.next_id + 1
+    let idx: int = ds.item_count
+    ds.items[idx] = DownloadItem {
+        id: id,
+        filename: f,
+        url: u,
+        size_kb: (size_kb >= 0) ? size_kb : 0,
+        received_kb: 0,
+        status: DownloadStatus.QUEUED
+    }
+    ds.item_count = ds.item_count + 1
+    return id
+}
+
+fn update_progress(ds: mut DownloadsStore, id: int, received_kb: int, status: DownloadStatus) -> bool {
+    for i in 0..ds.item_count {
+        if ds.items[i].id == id {
+            ds.items[i].received_kb = (received_kb >= 0) ? received_kb : 0
+            ds.items[i].status = status
+            return true
+        }
+    }
+    return false
+}
+
+fn cancel(ds: mut DownloadsStore, id: int) -> bool {
+    for i in 0..ds.item_count {
+        if ds.items[i].id == id {
+            if ds.items[i].status == DownloadStatus.DONE { return false }
+            ds.items[i].status = DownloadStatus.CANCELLED
+            return true
+        }
+    }
+    return false
+}
+
+fn clear_finished(ds: mut DownloadsStore) -> int {
+    let mut kept_count: int = 0
+    let mut removed: int = 0
+    for i in 0..ds.item_count {
+        let st = ds.items[i].status
+        if st == DownloadStatus.DONE || st == DownloadStatus.CANCELLED || st == DownloadStatus.FAILED {
+            removed = removed + 1
+        } else {
+            ds.items[kept_count] = ds.items[i]
+            kept_count = kept_count + 1
+        }
+    }
+    ds.item_count = kept_count
+    return removed
+}
+
+fn render_page_html(ds: DownloadsStore) -> str {
+    let mut html: str = "<html><body><h1>Telechargements (phx://downloads)</h1>"
+    html = html + "<p>Les transferts WebKit affichent une notification a la fin du telechargement.</p>"
+    if ds.item_count == 0 {
+        html = html + "<p>Utilisez Ouvrir le dossier pour retrouver vos fichiers.</p>"
+    } else {
+        for i in 0..ds.item_count {
+            let it = ds.items[i]
+            let pct: int = (it.size_kb > 0) ? ((it.received_kb * 100) / it.size_kb) : 0
+            html = html + "<li>[" + status_label(it.status) + "] <b>" + it.filename + "</b> — " + str_utils.int_to_str(it.received_kb) + " / " + str_utils.int_to_str(it.size_kb) + " Ko (" + str_utils.int_to_str(pct) + "%)</li>"
+        }
+    }
+    return html + "</body></html>"
+}
+
+}

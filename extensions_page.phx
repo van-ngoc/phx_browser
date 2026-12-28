@@ -1,0 +1,83 @@
+// Page système phx://extensions : gestionnaire local des extensions sans GC (zéro-GC)
+module extensions_page
+
+struct ExtensionEntry {
+    id: str
+    name: str
+    version: str
+    enabled: bool
+    description: str
+}
+
+struct ExtensionsConfig {
+    developer_mode: bool
+    items: list<ExtensionEntry>
+}
+
+fn init() -> ExtensionsConfig {
+    return ExtensionsConfig {
+        developer_mode: false,
+        items: [
+            ExtensionEntry {
+                id: "phx_shield",
+                name: "Phoenix Shield",
+                version: "1.0.0",
+                enabled: true,
+                description: "Blocage local des traqueurs et scripts tiers"
+            },
+            ExtensionEntry {
+                id: "phx_reader",
+                name: "Mode Lecture",
+                version: "1.0.0",
+                enabled: true,
+                description: "Epuration HTML deterministe pour la lecture"
+            },
+            ExtensionEntry {
+                id: "phx_dark",
+                name: "Contraste Sombre",
+                version: "1.0.0",
+                enabled: false,
+                description: "Inversion legere des feuilles de style claires"
+            }
+        ]
+    }
+}
+
+fn toggle_extension(ec: mut ExtensionsConfig, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(ec.items) {
+        if ec.items[i].id == target {
+            ec.items[i].enabled = !ec.items[i].enabled
+            return (true, ec.items[i].enabled)
+        }
+    }
+    return (false, false)
+}
+
+fn toggle_dev_mode(ec: mut ExtensionsConfig) -> bool {
+    ec.developer_mode = !ec.developer_mode
+    return ec.developer_mode
+}
+
+fn count_enabled(ec: ExtensionsConfig) -> int {
+    let mut n: int = 0
+    for it in ec.items {
+        if it.enabled { n = n + 1 }
+    }
+    return n
+}
+
+fn render_page_html(ec: ExtensionsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Extensions locales (phx://extensions)</h1>"
+    html = html + "<li><b>Mode developpeur :</b> " + (ec.developer_mode ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Extensions actives :</b> " + str(count_enabled(ec)) + " / " + str(len(ec.items)) + "</li>"
+    html = html + "<h2>Extensions installees</h2>"
+    for it in ec.items {
+        let badge: str = it.enabled ? "[ACTIF]" : "[INACTIF]"
+        html = html + "<li>" + badge + " <b>" + it.name + "</b> v" + it.version
+            + " (<code>" + it.id + "</code>) — " + it.description + "</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

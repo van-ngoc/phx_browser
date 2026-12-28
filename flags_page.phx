@@ -1,0 +1,83 @@
+// Page système phx://flags : drapeaux expérimentaux du navigateur (zéro-GC)
+module flags_page
+
+struct FlagEntry {
+    id: str
+    label: str
+    enabled: bool
+    description: str
+}
+
+struct FlagsConfig {
+    items: list<FlagEntry>
+}
+
+fn init() -> FlagsConfig {
+    return FlagsConfig {
+        items: [
+            FlagEntry {
+                id: "smooth_scroll",
+                label: "Defilement fluide",
+                enabled: true,
+                description: "Interpolation deterministe lors du defilement vertical"
+            },
+            FlagEntry {
+                id: "lazy_images",
+                label: "Chargement differe des images",
+                enabled: true,
+                description: "Ne charge les images qu'a l'approche du viewport"
+            },
+            FlagEntry {
+                id: "experimental_css_grid",
+                label: "CSS Grid experimental",
+                enabled: false,
+                description: "Active la grille 2D dans le moteur de mise en page"
+            },
+            FlagEntry {
+                id: "strict_zero_gc_audit",
+                label: "Audit strict Zero-GC",
+                enabled: true,
+                description: "Trace les allocations de longue duree dans le journal"
+            }
+        ]
+    }
+}
+
+fn toggle_flag(fc: mut FlagsConfig, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(fc.items) {
+        if fc.items[i].id == target {
+            fc.items[i].enabled = !fc.items[i].enabled
+            return (true, fc.items[i].enabled)
+        }
+    }
+    return (false, false)
+}
+
+fn reset_all(fc: mut FlagsConfig) -> int {
+    let def = init()
+    fc.items = def.items
+    return len(fc.items)
+}
+
+fn count_enabled(fc: FlagsConfig) -> int {
+    let mut n: int = 0
+    for it in fc.items {
+        if it.enabled { n = n + 1 }
+    }
+    return n
+}
+
+fn render_page_html(fc: FlagsConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Drapeaux experimentaux (phx://flags)</h1>"
+    html = html + "<li><b>Drapeaux actifs :</b> " + str(count_enabled(fc)) + " / " + str(len(fc.items)) + "</li>"
+    html = html + "<h2>Liste des drapeaux</h2>"
+
+    for it in fc.items {
+        let badge: str = it.enabled ? "[ACTIF]" : "[INACTIF]"
+        html = html + "<li>" + badge + " <b>" + it.label + "</b> (<code>" + it.id + "</code>) — " + it.description + "</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

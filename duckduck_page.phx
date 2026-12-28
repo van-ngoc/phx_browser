@@ -1,0 +1,106 @@
+// Page système locale pour la 2e page d'accueil : recherche privée DuckDuckGo (zéro-GC)
+module duckduck_page {
+
+import str_utils
+
+enum SearchTab {
+    WEB,
+    IMAGES,
+    NEWS,
+    VIDEOS
+}
+
+struct DuckDuckState {
+    base_url: str
+    last_query: str
+    draft_query: str
+    active_tab: SearchTab
+    safe_search: bool
+    queries_count: int
+}
+
+fn init() -> DuckDuckState {
+    return DuckDuckState {
+        base_url: "https://duckduckgo.com",
+        last_query: "",
+        draft_query: "",
+        active_tab: SearchTab.WEB,
+        safe_search: true,
+        queries_count: 0
+    }
+}
+
+fn tab_param(tab: SearchTab) -> str {
+    if tab == SearchTab.IMAGES { return "&iax=images&ia=images" }
+    if tab == SearchTab.NEWS { return "&iar=news&ia=news" }
+    if tab == SearchTab.VIDEOS { return "&iax=videos&ia=videos" }
+    return "&ia=web"
+}
+
+fn tab_label(tab: SearchTab) -> str {
+    if tab == SearchTab.IMAGES { return "Images" }
+    if tab == SearchTab.NEWS { return "Actualites" }
+    if tab == SearchTab.VIDEOS { return "Videos" }
+    return "Web"
+}
+
+fn set_tab(st: mut DuckDuckState, tab: SearchTab) {
+    st.active_tab = tab
+}
+
+// Un domaine seul dans la recherche Web ouvre le site en HTTPS.
+fn is_domain(q: str) -> bool {
+    let n: int = STR.LEN(q)
+    if n > 253 { return false }
+    let mut size: int = 0
+    let mut dot: bool = false
+    let mut letters: bool = true
+    let mut hyphen: bool = false
+    for i in 0..n {
+        let b: int = STR.BYTE(q, i)
+        if b == 46 {
+            if size == 0 || hyphen { return false }
+            dot = true
+            size = 0
+            letters = true
+        } else {
+            hyphen = b == 45
+            if !((b >= 65 && b <= 90) || (b >= 97 && b <= 122)) {
+                if !(hyphen && size > 0) && !(b >= 48 && b <= 57) { return false }
+                letters = false
+            }
+            size = size + 1
+            if size > 63 { return false }
+        }
+    }
+    return dot && letters && size >= 2
+}
+
+fn build_search_url(st: mut DuckDuckState, query: str) -> str {
+    let q: str = str_utils.trim_str(query)
+    if str_utils.slen(q) == 0 {
+        return st.base_url
+    }
+    if st.active_tab == SearchTab.WEB && is_domain(q) { return "https://" + q }
+    st.last_query = q
+    st.queries_count = st.queries_count + 1
+    let kp: str = st.safe_search ? "&kp=1" : "&kp=-2"
+    let q_enc: str = str_utils.url_encode_query(q)
+    return st.base_url + "/?q=" + q_enc + kp + tab_param(st.active_tab)
+}
+
+fn render_page_html(st: DuckDuckState) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>DuckDuck Search (2e page d'accueil)</h1>"
+    html = html + "<p>Moteur : <b>" + st.base_url + "</b> | Onglet : <b>" + tab_label(st.active_tab) + "</b> | Requetes : <b>" + str_utils.int_to_str(st.queries_count) + "</b></p>"
+    html = html + "<li>Protection vie privee active : aucun suivi publicitaire ni profilage.</li>"
+    html = html + "<li>HTTPS force par Shield Phoenix Browser | SafeSearch : <b>" + (st.safe_search ? "ON" : "OFF") + "</b></li>"
+    if str_utils.slen(st.last_query) > 0 {
+        html = html + "<p>Derniere recherche : <b>" + st.last_query + "</b></p>"
+    }
+    html = html + "<li><a href='phx://home'>Retour a la double page d'accueil (phx://home)</a></li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}

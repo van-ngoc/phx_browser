@@ -1,0 +1,56 @@
+// Page système phx://errors : affichage déterministe des erreurs de navigation et codes ABI (zéro-GC)
+module errors_page
+
+struct ErrorEntry {
+    code: int
+    name: str
+    url: str
+    hint: str
+}
+
+struct ErrorLog {
+    items: list<ErrorEntry>
+}
+
+fn init() -> ErrorLog {
+    return ErrorLog { items: [] }
+}
+
+fn record_error(log: mut ErrorLog, code: int, name: str, url: str, hint: str) {
+    log.items.push(ErrorEntry {
+        code: code,
+        name: name,
+        url: trim(url),
+        hint: trim(hint)
+    })
+}
+
+fn clear(log: mut ErrorLog) -> int {
+    let removed: int = len(log.items)
+    log.items = []
+    return removed
+}
+
+fn render_page_html(log: ErrorLog) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Journal des erreurs (phx://errors)</h1>"
+    html = html + "<p>Erreurs enregistrees dans cette session : <b>" + str(len(log.items)) + "</b></p>"
+
+    if len(log.items) == 0 {
+        html = html + "<p>Aucune erreur detectee. Tout fonctionne nominalement.</p>"
+    } else {
+        for e in log.items {
+            html = html + "<li>[<code>" + str(e.code) + "</code>] <b>" + e.name + "</b>"
+            if len(e.url) > 0 {
+                html = html + " — <code>" + e.url + "</code>"
+            }
+            if len(e.hint) > 0 {
+                html = html + " : " + e.hint
+            }
+            html = html + "</li>"
+        }
+    }
+
+    html = html + "</body></html>"
+    return html
+}
