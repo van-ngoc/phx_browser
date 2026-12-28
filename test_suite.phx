@@ -1,0 +1,506 @@
+// Suite de tests unitaires pour Phoenix Browser
+module test_suite {
+
+import str_utils
+import web_client
+import actions
+import dom_html
+import ui_chrome
+import history_store
+import toast
+import themes_page
+import addons_page
+import cookies_page
+import permissions_page
+import certificates_page
+import network_page
+import storage_page
+import cache_page
+import privacy_page
+import settings_page
+import home_page
+import history_page
+import bookmarks_page
+import downloads_page
+import shortcuts_page
+import duckduck_page
+import search_engines_page
+import about_page
+
+fn test_themes_page() -> int {
+    let mut ts = themes_page.init()
+    if !themes_page.apply_theme(ts, "phoenix_dark") { return -1 }
+    if themes_page.get_active_name(ts) != "Phoenix Sombre" { return -1 }
+    return 0
+}
+
+fn test_cookies_page() -> int {
+    let mut cs = cookies_page.init()
+    let id1: int = cookies_page.set_cookie(cs, "phoenix.os", "session", "abc", true, true)
+    if id1 != 1 || cookies_page.clear_all(cs) != 1 { return -1 }
+    return 0
+}
+
+fn test_permissions_page() -> int {
+    let mut ps = permissions_page.init()
+    if !permissions_page.set_permission(ps, "phoenix.os", "camera", PermState.DENY) { return -1 }
+    if permissions_page.get_permission(ps, "phoenix.os", "camera") != PermState.DENY { return -1 }
+    return 0
+}
+
+fn test_certificates_page() -> int {
+    let mut cs = certificates_page.init()
+    let id2: int = certificates_page.add_cert(cs, "local.dev", "Dev CA", "SHA256:AAAA")
+    if id2 != 2 || !certificates_page.set_status(cs, id2, CertStatus.REVOKED) { return -1 }
+    return 0
+}
+
+fn test_network_page() -> int {
+    let mut ns = network_page.init(2)
+    network_page.record(ns, "GET", "https://phoenix.os", 200, 12, NetStatus.OK)
+    network_page.record(ns, "GET", "https://tracker.test", 0, 0, NetStatus.BLOCKED)
+    if network_page.count_blocked(ns) != 1 { return -1 }
+    return 0
+}
+
+fn test_storage_page() -> int {
+    let mut ss = storage_page.init()
+    if !storage_page.set_bucket_usage(ss, "Cache memoire", 1024, 15) { return -1 }
+    if storage_page.total_used_kb(ss) != 1024 { return -1 }
+    return 0
+}
+
+fn test_cache_page() -> int {
+    let mut cs = cache_page.init(2, 1024)
+    if !cache_page.put(cs, "https://phoenix.os", 120, "text/html") { return -1 }
+    if !cache_page.get(cs, "https://phoenix.os") { return -1 }
+    return 0
+}
+
+fn test_privacy_page() -> int {
+    let mut pc = privacy_page.init()
+    privacy_page.record_tracker_blocked(pc)
+    if pc.trackers_blocked != 1 { return -1 }
+    return 0
+}
+
+fn test_settings_page() -> int {
+    let catalog = settings_page.catalog()
+    if catalog.count != 17 || catalog.sections[0].name != "Compte et synchronisation" || catalog.rows[2].action != "import_html" { return -1 }
+    let mut s = settings_page.init()
+    if settings_page.form_flags(s) != "00100" { return -1 }
+    s.fill_login = true
+    s.fill_payment = true
+    if settings_page.form_flags(s) != "01110" { return -1 }
+    if s.secondary_home_url != "https://duckduckgo.com" { return -1 }
+    s.web_scheme = 2
+    s.access.text_zoom = true
+    s.access.font_size = 24
+    s.access.contrast_mode = 2
+    s.min_font_px = 14
+    s.local_home = true
+    s.show_badge = false
+    if !settings_page.set_home_url(s, "phx://health") { return -1 }
+    settings_page.reset_defaults(s)
+    if settings_page.form_flags(s) != "00100" { return -1 }
+    if s.access.text_zoom || s.access.font_size != 16 || s.access.contrast_mode != 1 { return -1 }
+    if s.web_scheme != 0 || s.min_font_px != 0 || s.local_home || !s.show_badge { return -1 }
+    if catalog.rows[catalog.sections[8].first + 3].action != "min_font" { return -1 }
+    if s.home_url != "phx://home" { return -1 }
+    return 0
+}
+
+fn test_home_page() -> int {
+    let mut hs = home_page.init()
+    if !home_page.add_quick_link(hs, "Diagnostics", "phx://diagnostics", "Systeme") { return -1 }
+    return 0
+}
+
+fn test_history_and_bookmarks() -> int {
+    let mut store = history_store.init()
+    if !history_store.record_visit(store, "Accueil", "phx://home") { return -1 }
+    if !bookmarks_page.add_bookmark(store, "Phoenix", "https://phoenix.os") { return -1 }
+    if history_page.clear_history(store) != 1 { return -1 }
+    return 0
+}
+
+fn test_downloads_page() -> int {
+    let mut prefs = settings_page.init()
+    if prefs.download_rules != "01101010" { return -1 }
+    if !settings_page.set_download_action(prefs, 4, 2) { return -1 }
+    if settings_page.download_action(prefs, 4) != 2 || settings_page.download_action(prefs, 5) != 0 { return -1 }
+    if settings_page.set_download_action(prefs, 3, 2) || settings_page.set_download_action(prefs, 7, 1) { return -1 }
+    if !settings_page.matches_download(4, "pdf") || settings_page.matches_download(1, "pdf") { return -1 }
+    if web_client.webview_title("https://example.org/a.pdf?x=1") != "Fichier" { return -1 }
+    if web_client.webview_title("https://example.org/?q=a.pdf") != "" { return -1 }
+    settings_page.reset_defaults(prefs)
+    if prefs.download_rules != "01101010" { return -1 }
+    let mut ds = downloads_page.init()
+    let id1: int = downloads_page.enqueue(ds, "phoenix.tar.xz", "https://phoenix.os/phoenix.tar.xz", 1000)
+    if !downloads_page.update_progress(ds, id1, 1000, DownloadStatus.DONE) { return -1 }
+    if downloads_page.clear_finished(ds) != 1 { return -1 }
+    return 0
+}
+
+fn test_shortcuts_page() -> int {
+    let mut sc = shortcuts_page.init()
+    if sc.item_count != 8 || shortcuts_page.get_combo(sc, "new_tab") != "Ctrl+T" { return -1 }
+    if shortcuts_page.rebind(sc, "new_tab", "Ctrl+W") { return -1 }
+    if !shortcuts_page.rebind(sc, "new_tab", "Ctrl+Shift+T") { return -1 }
+    if shortcuts_page.get_combo(sc, "new_tab") != "Ctrl+Shift+T" { return -1 }
+    let html: str = shortcuts_page.render_page_html(sc)
+    if str_utils.find_substr(html, "Raccourcis clavier", 0) < 0 { return -1 }
+    if str_utils.find_substr(html, "Ctrl+Shift+T", 0) < 0 { return -1 }
+    if shortcuts_page.reset_defaults(sc) != 8 || shortcuts_page.get_combo(sc, "new_tab") != "Ctrl+T" { return -1 }
+    return 0
+}
+
+fn test_duckduck_page() -> int {
+    let mut ddg = duckduck_page.init()
+    let u: str = duckduck_page.build_search_url(ddg, "phoenix os")
+    if str_utils.find_substr(u, "https://duckduckgo.com/?q=phoenix+os", 0) != 0 { return -1 }
+    if duckduck_page.build_search_url(ddg, " apple.com ") != "https://apple.com" { return -1 }
+    if duckduck_page.build_search_url(ddg, "www.apple.com") != "https://www.apple.com" { return -1 }
+    if duckduck_page.is_domain("apple.com iphone") || duckduck_page.is_domain("3.14") || duckduck_page.is_domain("apple..com") { return -1 }
+    if ddg.queries_count != 1 { return -1 }
+    duckduck_page.set_tab(ddg, SearchTab.IMAGES)
+    if str_utils.find_substr(duckduck_page.build_search_url(ddg, "apple.com"), "?q=apple.com", 0) < 0 { return -1 }
+    return 0
+}
+
+fn test_dom_and_ui() -> int {
+    let doc = dom_html.parse("<html><body><h1>Phoenix</h1><a href='phx://home'>Accueil</a></body></html>")
+    let nested = dom_html.parse("<h2>Section</h2><p>Avant <b>texte</b> apres</p><li><a href='https://example.org'>Lien</a></li><")
+    if nested.node_count != 3 || nested.nodes[1].text != "Avant texte apres" || nested.nodes[2].href != "https://example.org" { return -1 }
+    if doc.title != "Phoenix" || dom_html.count_links(doc) != 1 { return -1 }
+    let mut ui = ui_chrome.init_ui()
+    if ui.menu_bar_count != 9 { return -1 }
+    if ui_chrome.new_tab(ui, "phx://settings") != 2 { return -1 }
+    if !ui_chrome.close_active_tab(ui) { return -1 }
+    if ui.navigation_revision != 2 { return -1 }
+    let mut store = history_store.init()
+    actions.open_url(ui, store, "youtube")
+    if ui.tabs[0].webview_revision == 0 { return -1 }
+    actions.open_url(ui, store, "phx://home")
+    if ui.tabs[0].webview_revision != 0 { return -1 }
+    actions.run_action(ui, store, "new_tab")
+    if ui.tabs[ui.active_tab_idx].url != "phx://duckduck" { return -1 }
+    actions.run_action(ui, store, "open_home")
+    if ui.tabs[ui.active_tab_idx].url != "phx://home" { return -1 }
+    let mut t = toast.init()
+    toast.show(t, "OK", ToastLevel.INFO, 1)
+    toast.tick(t)
+    if t.visible { return -1 }
+    return 0
+}
+
+fn test_navigation() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    actions.open_url(ui, store, "phx://duckduck")
+    actions.run_action(ui, store, "open_settings")
+    ui_chrome.select_settings_section(ui, 5)
+    ui.tabs[0].settings_query = "theme"
+    actions.run_action(ui, store, "open_themes")
+    actions.navigate(ui, store, -1)
+    if ui.tabs[0].url != "phx://settings" || ui.tabs[0].settings_section != 5 || ui.tabs[0].settings_query != "theme" { return -1 }
+    actions.navigate(ui, store, -1)
+    if ui.tabs[0].settings_section != 0 || ui.tabs[0].settings_query != "" { return -1 }
+    actions.navigate(ui, store, 1)
+    if ui.tabs[0].settings_section != 5 { return -1 }
+    actions.run_action(ui, store, "reload_page")
+    actions.navigate(ui, store, 1)
+    if ui.tabs[0].url != "phx://themes" { return -1 }
+    actions.navigate(ui, store, -1)
+    actions.run_action(ui, store, "open_help")
+    actions.navigate(ui, store, 1)
+    if ui.tabs[0].url != "phx://help" { return -1 }
+    actions.run_action(ui, store, "new_tab")
+    actions.navigate(ui, store, -1)
+    if ui.active_tab_idx != 1 || ui.tabs[1].url != "phx://duckduck" { return -1 }
+    actions.run_action(ui, store, "prev_tab")
+    actions.navigate(ui, store, -1)
+    if ui.tabs[0].settings_section != 5 { return -1 }
+    return 0
+}
+
+fn test_search_engines() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let shortcut = search_engines_page.suggestion("@bing Bing", "@bing ", "Moteur")
+    if shortcut.url != "@bing " || shortcut.engine != "Moteur" { return -1 }
+    if !search_engines_page.set_default(ui.search, 1) { return -1 }
+    search_engines_page.move_engine(ui.search, 1, -1)
+    let cfg = ui.search
+    if cfg.order[0] != 1 || cfg.order[1] != 0 || cfg.preferred != 1 { return -1 }
+    if actions.resolve_omnibox_input(ui, "test web") != "https://www.google.com/search?q=test+web" { return -1 }
+    if actions.resolve_omnibox_input(ui, "@bing apple") != "https://www.bing.com/search?q=apple" { return -1 }
+    if search_engines_page.toggle(ui.search, 1) { return -1 }
+    if !search_engines_page.toggle(ui.search, 2) { return -1 }
+    if search_engines_page.set_default(ui.search, 2) { return -1 }
+    if search_engines_page.save_engine(ui.search, 9, "Test", "bing", "https://example.org/?q=%s") { return -1 }
+    if !search_engines_page.save_engine(ui.search, 9, "Test", "test", "https://example.org/?q=%s") { return -1 }
+    if search_engines_page.save_engine(ui.search, 10, "Invalid", "invalid", "http://example.org/?q=%s") { return -1 }
+    if search_engines_page.save_engine(ui.search, 10, "Invalid", "invalid", "https://example.org/") { return -1 }
+    if actions.resolve_omnibox_input(ui, "@test c++") != "https://example.org/?q=c%2B%2B" { return -1 }
+    if actions.resolve_omnibox_input(ui, "apple.com") != "https://apple.com" { return -1 }
+    if search_engines_page.lookup(ui.search, "https://www.bing.com/search?q=apple") != 1 { return -1 }
+    return 0
+}
+
+fn test_privacy_controls() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    actions.history_policy(ui, 2)
+    actions.open_url(ui, store, "test local")
+    if store.entry_count != 0 || ui.search.used != 0 || ui.duckduck.last_query != "" { return -1 }
+    actions.history_policy(ui, 0)
+    actions.open_url(ui, store, "test public")
+    if store.entry_count != 1 || ui.search.used != 1 { return -1 }
+    actions.history_policy(ui, 1)
+    ui.privacy.keep_visits = false
+    actions.open_url(ui, store, "abc")
+    if store.entry_count != 1 || ui.search.used != 2 { return -1 }
+    bookmarks_page.add_bookmark(store, "Accueil", "phx://home")
+    cookies_page.set_cookie(ui.cookies, "example.org", "demo", "a", true, true)
+    cache_page.put(ui.cache, "https://example.org/", 42, "text/html")
+    actions.clear_local_data(ui, store, false, true, false)
+    if ui.cache.entry_count != 0 || store.entry_count != 1 || ui.cookies.item_count != 1 { return -1 }
+    actions.clear_local_data(ui, store, true, false, true)
+    if store.entry_count != 0 || ui.search.used != 0 || ui.cookies.item_count != 0 || store.bookmark_count != 1 { return -1 }
+    return 0
+}
+
+fn test_tab_settings() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    let original: int = ui.active_tab_idx
+    let count: int = ui.tab_count
+    ui.settings.reader_tabs = true
+    actions.open_reader_link(ui, store, "phx://history")
+    if ui.active_tab_idx != original || ui.tab_count != count + 1 { return 1 }
+    ui.settings.follow_tab = true
+    actions.open_reader_link(ui, store, "phx://downloads")
+    if ui.active_tab_idx != count + 1 { return 2 }
+    actions.run_action(ui, store, "quit_app")
+    if ui.should_quit { return 3 }
+    actions.run_action(ui, store, "quit_app")
+    if !ui.should_quit { return 4 }
+    settings_page.reset_defaults(ui.settings)
+    if ui.settings.reader_tabs || ui.settings.follow_tab || !ui.settings.page_cache { return 5 }
+    return 0
+}
+
+fn test_languages() -> int {
+    let mut s = settings_page.init()
+    if s.languages.header != "fr,fr-FR,en-US,en" || !s.languages.spell { return 1 }
+    settings_page.edit_languages(s.languages, 0, "down")
+    settings_page.edit_languages(s.languages, 0, "add")
+    if s.languages.header != "fr-FR,fr,en-US,en,vi" { return 2 }
+    settings_page.edit_languages(s.languages, 4, "up")
+    settings_page.edit_languages(s.languages, 1, "remove")
+    if s.languages.header != "fr-FR,en-US,vi,en" { return 3 }
+    for i in 0..6 { settings_page.edit_languages(s.languages, 0, "remove") }
+    if s.languages.header != "en" || s.languages.count != 1 { return 4 }
+    for j in 0..8 { settings_page.edit_languages(s.languages, 0, "add") }
+    if s.languages.count != 6 { return 5 }
+    s.languages.spell = false
+    settings_page.reset_defaults(s)
+    if s.languages.header != "fr,fr-FR,en-US,en" || !s.languages.spell { return 6 }
+    return 0
+}
+
+fn test_ai_controls() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    let count: int = ui.tab_count
+    actions.open_chat(ui, store)
+    if ui.tab_count != count { return 1 }
+    ui.settings.ai.chat_mode = 1
+    ui.settings.ai.provider = 1
+    ui.settings.ai.blocked = true
+    actions.open_chat(ui, store)
+    if ui.tab_count != count { return 2 }
+    ui.settings.ai.blocked = false
+    actions.open_chat(ui, store)
+    if ui.tab_count != count + 1 || ui.tabs[count].url != "https://claude.ai/" || ui.tabs[count].webview_revision <= 0 { return 3 }
+    ui.active_tab_idx = 0
+    actions.open_chat(ui, store)
+    if ui.tab_count != count + 1 || ui.active_tab_idx != count { return 4 }
+    ui.settings.ai.chat_mode = 2
+    ui.settings.ai.provider = 3
+    actions.open_chat(ui, store)
+    if ui.tab_count != count + 1 { return 5 }
+    settings_page.reset_defaults(ui.settings)
+    if ui.settings.ai.provider != 0 || ui.settings.ai.chat_mode != 0 || ui.settings.default_zoom_pct != 100 { return 6 }
+    return 0
+}
+
+fn test_permissions_and_data() -> int {
+    let mut ps = permissions_page.init()
+    if ps.defaults != "000000000" { return 1 }
+    if !permissions_page.set_default_policy(ps, 0, 2) || !permissions_page.set_default_policy(ps, 7, 1) { return 2 }
+    if permissions_page.default_policy(ps, 0) != 2 || permissions_page.default_policy(ps, 7) != 1 { return 3 }
+    if permissions_page.get_permission(ps, "https://Example.ORG/test", "location") != PermState.DENY { return 4 }
+    if !permissions_page.set_permission(ps, "https://Example.ORG/path?a=1", "location", PermState.ALLOW) { return 5 }
+    if permissions_page.get_permission(ps, "example.org", "location") != PermState.ALLOW { return 6 }
+    if permissions_page.set_permission(ps, "invalide sans point", "camera", PermState.DENY) { return 7 }
+    if permissions_page.count_kind(ps, "location") != 1 { return 8 }
+    let ser: str = permissions_page.serialize_webkit(ps, true, false)
+    if ser != "200000010|10|example.org,location,1" { return 9 }
+    if !permissions_page.remove_rule(ps, "https://EXAMPLE.org/", "location") || ps.rule_count != 0 { return 10 }
+
+    let mut s = settings_page.init()
+    if !s.perms_data.block_popups || !s.perms_data.warn_extensions || s.perms_data.tech_local || !s.perms_data.stability_checks || s.perms_data.daily_usage || s.perms_data.crash_logs { return 11 }
+    s.perms_data.warn_extensions = false
+    s.perms_data.tech_local = true
+    s.perms_data.recommendations = true
+    s.perms_data.daily_usage = true
+    s.perms_data.crash_logs = true
+    settings_page.reset_defaults(s)
+    if !s.perms_data.warn_extensions || s.perms_data.tech_local || s.perms_data.recommendations || !s.perms_data.stability_checks || s.perms_data.daily_usage || s.perms_data.crash_logs { return 12 }
+
+    let cat = settings_page.catalog()
+    if str_utils.find_substr(cat.sections[11].keywords, "autoplay", 0) < 0 || str_utils.find_substr(cat.sections[11].keywords, "microphone", 0) < 0 { return 13 }
+    return 0
+}
+
+fn test_phoenix_labs() -> int {
+    let mut s = settings_page.init()
+    if s.perms_data.labs_ime_urlbar { return 1 }
+    if settings_page.urlbar_results_allowed(s, false, false) { return 2 }
+    if !settings_page.urlbar_results_allowed(s, true, false) { return 3 }
+    if settings_page.urlbar_results_allowed(s, true, true) { return 4 }
+
+    s.perms_data.labs_ime_urlbar = true
+    if !settings_page.urlbar_results_allowed(s, false, false) { return 5 }
+    if !settings_page.urlbar_results_allowed(s, false, true) { return 6 }
+    if !settings_page.urlbar_results_allowed(s, true, true) { return 7 }
+
+    s.perms_data.tech_local = true
+    settings_page.reset_labs_defaults(s)
+    if s.perms_data.labs_ime_urlbar || !s.perms_data.tech_local { return 8 }
+
+    s.perms_data.labs_ime_urlbar = true
+    settings_page.reset_defaults(s)
+    if s.perms_data.labs_ime_urlbar || s.perms_data.tech_local { return 9 }
+
+    let cat = settings_page.catalog()
+    if cat.sections[12].name != "Phoenix Labs" { return 10 }
+    if str_utils.find_substr(cat.sections[12].keywords, "ime", 0) < 0 || str_utils.find_substr(cat.sections[12].keywords, "composition", 0) < 0 { return 11 }
+    return 0
+}
+
+fn test_about_phoenix() -> int {
+    let info = about_page.init()
+    if info.version != "1.0.0" || info.update_policy != "Les mises a jour sont gerees par votre systeme d'exploitation" { return 1 }
+    let fb_html: str = about_page.render_feedback_html(info)
+    if str_utils.find_substr(fb_html, "phx://diagnostics", 0) < 0 { return 2 }
+
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    let t0: int = ui.tab_count
+    actions.open_support_tab(ui, store, "phx://help")
+    if ui.tab_count != t0 + 1 || ui.tabs[ui.active_tab_idx].url != "phx://help" { return 3 }
+    actions.open_support_tab(ui, store, "phx://help")
+    if ui.tab_count != t0 + 1 { return 4 }
+    actions.open_support_tab(ui, store, "phx://feedback")
+    if ui.tab_count != t0 + 2 || ui.tabs[ui.active_tab_idx].url != "phx://feedback" { return 5 }
+
+    let cat = settings_page.catalog()
+    if cat.sections[13].name != "A propos de Phoenix" { return 6 }
+    if str_utils.find_substr(cat.sections[13].keywords, "mises a jour", 0) < 0 || str_utils.find_substr(cat.sections[13].keywords, "commentaires", 0) < 0 { return 7 }
+    return 0
+}
+
+fn test_addons_and_extensions() -> int {
+    let mut ui = ui_chrome.init_ui()
+    let mut store = history_store.init()
+    if ui.themes.addons.ext_count != 7 || addons_page.installed_count(ui.themes.addons) != 0 { return 1 }
+    if !addons_page.install_ext(ui.themes.addons, "openvpn") || !addons_page.is_active(ui.themes.addons, "openvpn") { return 16 }
+    if !addons_page.remove_ext(ui.themes.addons, "openvpn") { return 17 }
+    if !addons_page.install_ext(ui.themes.addons, "wireguard") || !addons_page.is_active(ui.themes.addons, "wireguard") { return 18 }
+    if !addons_page.remove_ext(ui.themes.addons, "wireguard") { return 19 }
+    if !addons_page.install_ext(ui.themes.addons, "hotspot_shield") || !addons_page.is_active(ui.themes.addons, "hotspot_shield") { return 20 }
+    if !addons_page.remove_ext(ui.themes.addons, "hotspot_shield") { return 21 }
+    if !addons_page.install_ext(ui.themes.addons, "dark_reader") { return 2 }
+    if !addons_page.is_active(ui.themes.addons, "dark_reader") || addons_page.active_count(ui.themes.addons) != 1 { return 3 }
+    if !addons_page.toggle_ext(ui.themes.addons, "dark_reader") || addons_page.is_active(ui.themes.addons, "dark_reader") { return 4 }
+    if !addons_page.remove_ext(ui.themes.addons, "dark_reader") || addons_page.installed_count(ui.themes.addons) != 0 { return 5 }
+
+    if !themes_page.install_recommended_theme(ui.themes, "sunset_ambience") { return 6 }
+    if ui.themes.active_id != "sunset_ambience" || !themes_page.has_theme(ui.themes, "sunset_ambience") { return 7 }
+    if !themes_page.install_recommended_theme(ui.themes, "twilight_cityscape") || ui.themes.active_id != "twilight_cityscape" { return 8 }
+    if !themes_page.install_recommended_theme(ui.themes, "moonshine_wood") || ui.themes.active_id != "moonshine_wood" { return 9 }
+
+    if !addons_page.matches_rec(ui.themes.addons, 0, "sunset") || addons_page.matches_rec(ui.themes.addons, 0, "notefox") { return 10 }
+    if !addons_page.matches_rec(ui.themes.addons, 2, "DARK") || !addons_page.matches_rec(ui.themes.addons, 5, "notes") { return 11 }
+
+    if !addons_page.save_note(ui.themes.addons, "youtube.com", "Verifier lecture WebKit") { return 12 }
+    if addons_page.get_note(ui.themes.addons, "youtube.com") != "Verifier lecture WebKit" { return 13 }
+    if !addons_page.remove_note(ui.themes.addons, "youtube.com") || ui.themes.addons.note_count != 0 { return 14 }
+
+    actions.open_url(ui, store, "phx://extensions")
+    if ui.tabs[ui.active_tab_idx].url != "phx://addons" { return 15 }
+    return 0
+}
+
+fn main() -> int {
+    if test_addons_and_extensions() != 0 { panic("Modules complementaires") }
+    if test_about_phoenix() != 0 { panic("A propos de Phoenix") }
+    if test_phoenix_labs() != 0 { panic("Phoenix Labs") }
+    if test_permissions_and_data() != 0 { panic("Autorisations et donnees") }
+    if test_ai_controls() != 0 { panic("Controles IA") }
+    if test_languages() != 0 { panic("Langues") }
+    if test_tab_settings() != 0 { panic("Onglets et navigation") }
+    if test_privacy_controls() != 0 { panic("Protection et donnees") }
+    if test_search_engines() != 0 { panic("Moteurs de recherche") }
+    if test_navigation() != 0 { panic("Echec test navigation") }
+    let mut ui = ui_chrome.init_ui()
+    let mut app_settings: bool = false
+    let mut home_menu: bool = false
+    let mut phoenix_home: bool = false
+    let mut duckduck_home: bool = false
+    let mut system_pages: int = 0
+    let mut window_entry: bool = false
+    for i in 0..ui.submenu_count {
+        let item = ui.submenus[i]
+        if item.parent_menu == "menu_window" && item.id == "sub_system_pages" && item.shortcut == ">" { window_entry = true }
+        if item.parent_menu == "menu_app" && item.id == "open_settings" { app_settings = true }
+        if item.parent_menu == "menu_window" && item.id == "sub_home_pages" && item.shortcut == ">" { home_menu = true }
+        if item.parent_menu == "sub_home_pages" {
+            if item.id == "open_home" { phoenix_home = true }
+            if item.id == "open_duckduck" { duckduck_home = true }
+        }
+        if item.parent_menu == "sub_system_pages" { system_pages = system_pages + 1 }
+    }
+    if !app_settings { panic("Parametres du menu principal") }
+    if !home_menu || !phoenix_home || !duckduck_home { panic("Menu Fenetre > Pages accueil") }
+    if !window_entry || system_pages != 13 { panic("Menu Fenetre > Pages systeme") }
+    if actions.resolve_omnibox_input(ui, "youtube") != "https://www.youtube.com/" { panic("Adresse YouTube") }
+    let search: str = actions.resolve_omnibox_input(ui, "apple")
+    if search != "https://duckduckgo.com/?q=apple&kp=1&ia=web" { panic("Recherche apple") }
+    if web_client.webview_title(search) != "DuckDuck Search" { panic("Vue DuckDuckGo") }
+    if web_client.webview_title("https://duckduckgo.com.example.org/") != "" { panic("Faux domaine DuckDuckGo") }
+    if !web_client.is_youtube_url("https://www.youtube.com/watch?v=abc") { panic("Video YouTube") }
+    if !web_client.is_youtube_url("https://youtu.be/abc") { panic("Lien court") }
+    if web_client.is_youtube_url("https://example.org/?q=youtube.com") { panic("Faux domaine YouTube") }
+    if test_themes_page() != 0 { panic("Echec test 1: themes_page") }
+    if test_cookies_page() != 0 { panic("Echec test 2: cookies_page") }
+    if test_permissions_page() != 0 { panic("Echec test 3: permissions_page") }
+    if test_certificates_page() != 0 { panic("Echec test 4: certificates_page") }
+    if test_network_page() != 0 { panic("Echec test 5: network_page") }
+    if test_storage_page() != 0 { panic("Echec test 6: storage_page") }
+    if test_cache_page() != 0 { panic("Echec test 7: cache_page") }
+    if test_privacy_page() != 0 { panic("Echec test 8: privacy_page") }
+    if test_settings_page() != 0 { panic("Echec test 9: settings_page") }
+    if test_home_page() != 0 { panic("Echec test 10: home_page") }
+    if test_history_and_bookmarks() != 0 { panic("Echec test 11: history_and_bookmarks") }
+    if test_downloads_page() != 0 { panic("Echec test 12: downloads_page") }
+    if test_shortcuts_page() != 0 { panic("Echec test 13: shortcuts_page") }
+    if test_duckduck_page() != 0 { panic("Echec test 14: duckduck_page") }
+    if test_dom_and_ui() != 0 { panic("Echec test 15: dom_and_ui") }
+    Log.info("OK : 25/25 tests unitaires valides.")
+    return 0
+}
+
+}

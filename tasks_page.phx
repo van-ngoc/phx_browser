@@ -1,0 +1,127 @@
+// Page système phx://tasks : gestionnaire local de tâches et suivi de progression (zéro-GC)
+module tasks_page
+
+enum TaskPriority {
+    LOW,
+    NORMAL,
+    HIGH
+}
+
+struct TaskEntry {
+    id: str
+    title: str
+    priority: TaskPriority
+    done: bool
+    due_date: str
+}
+
+struct TasksStore {
+    items: list<TaskEntry>
+}
+
+fn init() -> TasksStore {
+    return TasksStore {
+        items: [
+            TaskEntry {
+                id: "task_verify_routes",
+                title: "Verifier toutes les routes phx://",
+                priority: TaskPriority.HIGH,
+                done: false,
+                due_date: "2026-12-26"
+            }
+        ]
+    }
+}
+
+fn priority_label(p: TaskPriority) -> str {
+    if p == TaskPriority.HIGH { return "HAUTE" }
+    if p == TaskPriority.LOW { return "BASSE" }
+    return "NORMALE"
+}
+
+fn add_task(ts: mut TasksStore, id: str, title: str, priority: TaskPriority, due_date: str) -> bool {
+    let tid: str = trim(id)
+    let ttitle: str = trim(title)
+    if len(tid) == 0 || len(ttitle) == 0 { return false }
+
+    for i in 0..len(ts.items) {
+        if ts.items[i].id == tid {
+            ts.items[i].title = ttitle
+            ts.items[i].priority = priority
+            ts.items[i].due_date = trim(due_date)
+            return true
+        }
+    }
+
+    ts.items.push(TaskEntry {
+        id: tid,
+        title: ttitle,
+        priority: priority,
+        done: false,
+        due_date: trim(due_date)
+    })
+    return true
+}
+
+fn toggle_done(ts: mut TasksStore, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(ts.items) {
+        if ts.items[i].id == target {
+            ts.items[i].done = !ts.items[i].done
+            return (true, ts.items[i].done)
+        }
+    }
+    return (false, false)
+}
+
+fn remove_task(ts: mut TasksStore, id: str) -> bool {
+    let target: str = trim(id)
+    for i in 0..len(ts.items) {
+        if ts.items[i].id == target {
+            ts.items.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn count_pending(ts: TasksStore) -> int {
+    let mut n: int = 0
+    for it in ts.items {
+        if !it.done { n = n + 1 }
+    }
+    return n
+}
+
+fn clear_done(ts: mut TasksStore) -> int {
+    let mut kept: list<TaskEntry> = []
+    let mut removed: int = 0
+    for it in ts.items {
+        if it.done {
+            removed = removed + 1
+        } else {
+            kept.push(it)
+        }
+    }
+    ts.items = kept
+    return removed
+}
+
+fn render_page_html(ts: TasksStore) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Taches locales (phx://tasks)</h1>"
+    html = html + "<li><b>En cours :</b> " + str(count_pending(ts)) + " / " + str(len(ts.items)) + "</li>"
+    html = html + "<h2>Liste des taches</h2>"
+
+    if len(ts.items) == 0 {
+        html = html + "<p>Aucune tache enregistree.</p>"
+    } else {
+        for it in ts.items {
+            let badge: str = it.done ? "[FAIT]" : "[EN COURS]"
+            html = html + "<li>" + badge + " [<b>" + priority_label(it.priority) + "</b>] <b>" + it.title + "</b>"
+                + " (<code>" + it.id + "</code>, echeance : " + it.due_date + ")</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}

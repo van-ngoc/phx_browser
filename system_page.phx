@@ -1,0 +1,39 @@
+// Page système phx://system : informations matérielles et logicielles du navigateur (zéro-GC)
+module system_page
+
+struct SystemInfo {
+    browser_name: str
+    version: str
+    os_name: str
+    kernel: str
+    arch: str
+    memory_model: str
+    ui_backend: str
+    build_date: str
+}
+
+fn init() -> SystemInfo {
+    return SystemInfo {
+        browser_name: "Phoenix Browser",
+        version: "1.0.0",
+        os_name: "Debian 13 (Trixie) / phoenix-os",
+        kernel: "6.12.74+deb13+1-amd64",
+        arch: "x86_64",
+        memory_model: "Zero-GC (comptage de references deterministe)",
+        ui_backend: "X11 / Wayland (nativement)",
+        build_date: "2026-12-26"
+    }
+}
+
+fn render_page_html(info: SystemInfo) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Informations systeme (phx://system)</h1>"
+    html = html + "<li><b>Navigateur :</b> " + info.browser_name + " v" + info.version + "</li>"
+    html = html + "<li><b>Systeme :</b> " + info.os_name + "</li>"
+    html = html + "<li><b>Noyau :</b> <code>" + info.kernel + "</code> (" + info.arch + ")</li>"
+    html = html + "<li><b>Modele memoire :</b> " + info.memory_model + "</li>"
+    html = html + "<li><b>Interface :</b> " + info.ui_backend + "</li>"
+    html = html + "<li><b>Date de compilation :</b> " + info.build_date + "</li>"
+    html = html + "</body></html>"
+    return html
+}
