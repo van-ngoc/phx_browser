@@ -1,0 +1,62 @@
+// Page système phx://fonts : gestionnaire des polices locales de rendu (zéro-GC)
+module fonts_page
+
+struct FontSpec {
+    role: str
+    family: str
+    size_px: int
+    weight: int
+}
+
+struct FontConfig {
+    items: list<FontSpec>
+    antialiasing: bool
+}
+
+fn init() -> FontConfig {
+    let default_fonts = [
+        FontSpec { role: "standard",  family: "Liberation Sans", size_px: 15, weight: 400 },
+        FontSpec { role: "serif",     family: "Liberation Serif", size_px: 16, weight: 400 },
+        FontSpec { role: "monospace", family: "JetBrains Mono",  size_px: 14, weight: 400 },
+        FontSpec { role: "ui",        family: "Inter",           size_px: 13, weight: 500 }
+    ]
+    return FontConfig {
+        items: default_fonts,
+        antialiasing: true
+    }
+}
+
+fn set_font(fc: mut FontConfig, role: str, family: str, size_px: int) -> bool {
+    let r: str = trim(role)
+    let f: str = trim(family)
+    if len(r) == 0 || len(f) == 0 { return false }
+    let clamped_size: int = (size_px < 8) ? 8 : ((size_px > 48) ? 48 : size_px)
+    for i in 0..len(fc.items) {
+        if fc.items[i].role == r {
+            fc.items[i].family = f
+            fc.items[i].size_px = clamped_size
+            return true
+        }
+    }
+    return false
+}
+
+fn get_size(fc: FontConfig, role: str) -> int {
+    let r: str = trim(role)
+    for it in fc.items {
+        if it.role == r { return it.size_px }
+    }
+    return 15
+}
+
+fn render_page_html(fc: FontConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Polices locales (phx://fonts)</h1>"
+    html = html + "<p>Anticrenelage : <b>" + (fc.antialiasing ? "ACTIF" : "DESACTIVE") + "</b></p>"
+    for it in fc.items {
+        html = html + "<li><b>" + it.role + "</b> — " + it.family
+            + " (" + str(it.size_px) + " px, graisse " + str(it.weight) + ")</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

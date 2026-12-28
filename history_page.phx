@@ -1,0 +1,42 @@
+// Page système phx://history : affichage, recherche et purge de l'historique local de navigation
+module history_page {
+
+import str_utils
+import history_store
+
+fn render_page_html(store: history_store.Store, query: str) -> str {
+    let q: str = str_utils.trim_str(query)
+    let qlen: int = str_utils.slen(q)
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Historique de navigation (phx://history)</h1>"
+
+    let mut shown: int = 0
+    for i in 0..store.entry_count {
+        let e = store.entries[store.entry_count - 1 - i]
+        if qlen == 0 || str_utils.find_substr(e.title, q, 0) >= 0 || str_utils.find_substr(e.url, q, 0) >= 0 {
+            html = html + "<li><a href='" + e.url + "'><b>" + e.title + "</b></a> — " + e.url + "</li>"
+            shown = shown + 1
+        }
+    }
+
+    if shown == 0 {
+        if qlen > 0 {
+            html = html + "<p>Aucun resultat pour la recherche : <b>" + q + "</b></p>"
+        } else {
+            html = html + "<p>L'historique est vide.</p>"
+        }
+    } else {
+        html = html + "<p>Entrees affichees : <b>" + str_utils.int_to_str(shown) + "</b> / " + str_utils.int_to_str(store.entry_count) + "</p>"
+    }
+
+    html = html + "</body></html>"
+    return html
+}
+
+fn clear_history(store: mut history_store.Store) -> int {
+    let removed: int = store.entry_count
+    store.entry_count = 0
+    return removed
+}
+
+}

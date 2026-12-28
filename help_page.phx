@@ -1,0 +1,19 @@
+// Page système phx://help : documentation locale intégrée de Phoenix Browser (zéro-GC)
+module help_page {
+
+fn render_page_html() -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Documentation locale (phx://help)</h1>"
+    html = html + "<p>Rubriques disponibles : <b>7</b></p>"
+    html = html + "<li><a href='phx://home'><b>Demarrage & double page d'accueil</b></a> — Onglet 1 : Phoenix Browser (phx://home) — Onglet 2 : DuckDuck Search.</li>"
+    html = html + "<li><a href='phx://privacy'><b>Confidentialite & Shield</b></a> — Blocage local des traceurs, upgrade HTTPS, cookies, permissions et certificats TLS.</li>"
+    html = html + "<li><a href='phx://shortcuts'><b>Raccourcis clavier</b></a> — Reference complete des raccourcis pour les onglets, la navigation, le zoom et l'edition.</li>"
+    html = html + "<li><a href='phx://diagnostics'><b>Diagnostics systeme</b></a> — Verification en memoire des onglets, menus, pages d'accueil, cache et Shield.</li>"
+    html = html + "<li><a href='phx://memory'><b>Memoire Zero-GC</b></a> — Suivi deterministe des regions memoire sans ramasse-miettes.</li>"
+    html = html + "<li><a href='phx://urls'><b>Index complet phx://urls</b></a> — Repertoire de toutes les routes systeme internes.</li>"
+    html = html + "<li><a href='phx://about'><b>A propos & version</b></a> — Informations sur le moteur phoenix-lang, le modele Zero-GC et la licence MIT.</li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}
