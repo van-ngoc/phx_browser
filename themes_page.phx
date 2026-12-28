@@ -1,0 +1,166 @@
+// Page système phx://themes : gestionnaire de thèmes visuels locaux
+module themes_page {
+
+import str_utils
+import addons_page
+
+struct ThemeItem {
+    id: str
+    name: str
+    bg_hex: str
+    surface_hex: str
+    text_hex: str
+    accent_hex: str
+}
+
+struct ThemeStore {
+    active_id: str
+    item_count: int
+    max_items: int
+    items: list<ThemeItem>
+    addons: addons_page.AddonsStore
+    custom_palette: str
+    wp_loaded: bool
+    wp_pixels: list<int>
+}
+
+fn init() -> ThemeStore {
+    let mut default_themes = VM.ALLOC_ZERO_ARRAY(32)
+    default_themes[0] = ThemeItem { id: "phoenix_dark",   name: "Phoenix Sombre",  bg_hex: "#12151b", surface_hex: "#1e232d", text_hex: "#e6ebf2", accent_hex: "#f45b2a" }
+    default_themes[1] = ThemeItem { id: "phoenix_light",  name: "Phoenix Clair",   bg_hex: "#f4f5f7", surface_hex: "#ffffff", text_hex: "#1c2026", accent_hex: "#f45b2a" }
+    default_themes[2] = ThemeItem { id: "paper_sepia",    name: "Papier Sepia",    bg_hex: "#efe5cf", surface_hex: "#f4ecd8", text_hex: "#3b2f1e", accent_hex: "#c73b1f" }
+    default_themes[3] = ThemeItem { id: "cherry_blossom", name: "Cherry Blossom",  bg_hex: "#f3e8dc", surface_hex: "#fbf6ef", text_hex: "#3b2628", accent_hex: "#d94e67" }
+    default_themes[4] = ThemeItem { id: "sakura_night",   name: "Sakura Sombre",   bg_hex: "#191218", surface_hex: "#2c1f2b", text_hex: "#f7eaee", accent_hex: "#f47296" }
+    default_themes[5] = ThemeItem { id: "matcha_forest",  name: "Matcha Foret",    bg_hex: "#111a16", surface_hex: "#1d2d26", text_hex: "#e6f2ec", accent_hex: "#34d399" }
+    default_themes[6] = ThemeItem { id: "ocean_nord",     name: "Ocean Nord",      bg_hex: "#141820", surface_hex: "#222936", text_hex: "#e5ebf5", accent_hex: "#60a5fa" }
+    return ThemeStore {
+        active_id: "phoenix_dark",
+        item_count: 7,
+        max_items: 32,
+        items: default_themes,
+        addons: addons_page.init(),
+        custom_palette: "",
+        wp_loaded: false,
+        wp_pixels: VM.ALLOC_ZERO_ARRAY(1296)
+    }
+}
+
+fn custom_theme_path() -> str {
+    let home: str = getenv("HOME")
+    if str_utils.slen(home) > 0 {
+        return home + "/.local/share/phx_browser/custom_theme.txt"
+    }
+    return "/tmp/phx_custom_theme.txt"
+}
+
+fn save_custom_theme(ts: ThemeStore) {
+    if str_utils.slen(ts.custom_palette) == 0 { return }
+    let home: str = getenv("HOME")
+    let dir: str = str_utils.slen(home) > 0 ? home + "/.local/share/phx_browser" : "/tmp"
+    system("mkdir -p " + str_utils.shell_quote(dir) + " && printf %s " + str_utils.shell_quote(ts.custom_palette) + " > " + str_utils.shell_quote(custom_theme_path()))
+}
+
+fn wallpaper_path() -> str {
+    let home: str = getenv("HOME")
+    if str_utils.slen(home) > 0 {
+        return home + "/.local/share/phx_browser/wallpaper_path.txt"
+    }
+    return "/tmp/wallpaper_path.txt"
+}
+
+fn load_wallpaper(ts: mut ThemeStore) {
+    let raw: str = str_utils.trim_str(File.read_json(wallpaper_path()))
+    ts.wp_loaded = (STR.LEN(raw) > 0)
+}
+
+fn clear_wallpaper(ts: mut ThemeStore) {
+    ts.wp_loaded = false
+    let home: str = getenv("HOME")
+    if str_utils.slen(home) > 0 {
+        remove(home + "/.local/share/phx_browser/wallpaper.png")
+    }
+    remove(wallpaper_path())
+}
+
+fn load_custom_theme(ts: mut ThemeStore) {
+    load_wallpaper(ts)
+}
+
+fn has_theme(ts: ThemeStore, id: str) -> bool {
+    let target: str = str_utils.trim_str(id)
+    for i in 0..ts.item_count {
+        if ts.items[i].id == target { return true }
+    }
+    return false
+}
+
+fn install_recommended_theme(ts: mut ThemeStore, id: str) -> bool {
+    if id == "sunset_ambience" {
+        add_theme(ts, "sunset_ambience", "Sunset Ambience (Animated)", "#1e1424", "#2f1e36", "#f7ebe8", "#f26a4b")
+        return apply_theme(ts, "sunset_ambience")
+    }
+    if id == "twilight_cityscape" {
+        add_theme(ts, "twilight_cityscape", "Twilight Cityscape", "#111628", "#1e2744", "#e8ecf8", "#a855f7")
+        return apply_theme(ts, "twilight_cityscape")
+    }
+    if id == "moonshine_wood" {
+        add_theme(ts, "moonshine_wood", "Moonshine Wood", "#10181d", "#1c2b34", "#e2eef4", "#38bdf8")
+        return apply_theme(ts, "moonshine_wood")
+    }
+    return apply_theme(ts, id)
+}
+
+fn apply_theme(ts: mut ThemeStore, id: str) -> bool {
+    let target: str = str_utils.trim_str(id)
+    for i in 0..ts.item_count {
+        if ts.items[i].id == target {
+            ts.active_id = target
+            return true
+        }
+    }
+    return false
+}
+
+fn add_theme(ts: mut ThemeStore, id: str, name: str, bg_hex: str, surface_hex: str, text_hex: str, accent_hex: str) -> bool {
+    let clean_id: str = str_utils.trim_str(id)
+    if str_utils.slen(clean_id) == 0 || ts.item_count >= ts.max_items { return false }
+    for i in 0..ts.item_count {
+        if ts.items[i].id == clean_id { return false }
+    }
+    let clean_name: str = str_utils.trim_str(name)
+    let clean_bg: str = str_utils.trim_str(bg_hex)
+    let clean_surf: str = str_utils.trim_str(surface_hex)
+    let clean_txt: str = str_utils.trim_str(text_hex)
+    let clean_acc: str = str_utils.trim_str(accent_hex)
+    let idx: int = ts.item_count
+    ts.items[idx] = ThemeItem {
+        id: clean_id,
+        name: (str_utils.slen(clean_name) > 0) ? clean_name : clean_id,
+        bg_hex: (str_utils.slen(clean_bg) > 0) ? clean_bg : "#ffffff",
+        surface_hex: (str_utils.slen(clean_surf) > 0) ? clean_surf : "#f4f5f7",
+        text_hex: (str_utils.slen(clean_txt) > 0) ? clean_txt : "#1c2026",
+        accent_hex: (str_utils.slen(clean_acc) > 0) ? clean_acc : "#f45b2a"
+    }
+    ts.item_count = ts.item_count + 1
+    return true
+}
+
+fn get_active_name(ts: ThemeStore) -> str {
+    for i in 0..ts.item_count {
+        if ts.items[i].id == ts.active_id { return ts.items[i].name }
+    }
+    return "Phoenix Sombre"
+}
+
+fn render_page_html(ts: ThemeStore) -> str {
+    let mut html: str = "<html><body><h1>Themes visuels (phx://themes)</h1>"
+    html = html + "<p>Theme actif : <b>" + get_active_name(ts) + "</b> (<code>" + ts.active_id + "</code>)</p>"
+    for i in 0..ts.item_count {
+        let t = ts.items[i]
+        let marker: str = (t.id == ts.active_id) ? "[ACTIF]" : "[ ]"
+        html = html + "<li>" + marker + " <b>" + t.name + "</b> (<code>" + t.id + "</code>) — bg: " + t.bg_hex + " | accent: " + t.accent_hex + "</li>"
+    }
+    return html + "</body></html>"
+}
+
+}

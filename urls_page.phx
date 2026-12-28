@@ -1,0 +1,37 @@
+// Page système phx://urls : index complet de toutes les pages internes phx:// (zéro-GC)
+module urls_page {
+
+fn render_page_html() -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Index des pages internes (phx://urls)</h1>"
+    html = html + "<p>Total : <b>26</b> routes systeme locales actives</p>"
+    html = html + "<li><a href='phx://home'>phx://home — 1re page d'accueil (Phoenix Browser) [Accueil]</a></li>"
+    html = html + "<li><a href='phx://duckduck'>phx://duckduck — 2e page d'accueil (DuckDuck Search) [Accueil]</a></li>"
+    html = html + "<li><a href='phx://addons'>phx://addons — Modules complementaires, extensions et themes [Apparence]</a></li>"
+    html = html + "<li><a href='phx://notes'>phx://notes — Notes locales de sites web (Notefox) [Navigation]</a></li>"
+    html = html + "<li><a href='phx://history'>phx://history — Historique de navigation [Navigation]</a></li>"
+    html = html + "<li><a href='phx://bookmarks'>phx://bookmarks — Gestionnaire de favoris [Navigation]</a></li>"
+    html = html + "<li><a href='phx://downloads'>phx://downloads — Telechargements [Navigation]</a></li>"
+    html = html + "<li><a href='phx://privacy'>phx://privacy — Confidentialite & Shield [Securite]</a></li>"
+    html = html + "<li><a href='phx://cookies'>phx://cookies — Cookies en memoire [Securite]</a></li>"
+    html = html + "<li><a href='phx://permissions'>phx://permissions — Permissions des sites [Securite]</a></li>"
+    html = html + "<li><a href='phx://certificates'>phx://certificates — Certificats TLS [Securite]</a></li>"
+    html = html + "<li><a href='phx://network'>phx://network — Journal reseau [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://storage'>phx://storage — Stockage local [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://cache'>phx://cache — Cache memoire [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://memory'>phx://memory — Memoire Zero-GC [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://diagnostics'>phx://diagnostics — Diagnostics systeme [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://system'>phx://system — Informations systeme [Diagnostic]</a></li>"
+    html = html + "<li><a href='phx://themes'>phx://themes — Themes visuels [Apparence]</a></li>"
+    html = html + "<li><a href='phx://settings'>phx://settings — Parametres [Apparence]</a></li>"
+    html = html + "<li><a href='phx://shortcuts'>phx://shortcuts — Raccourcis clavier [Aide]</a></li>"
+    html = html + "<li><a href='phx://help'>phx://help — Documentation locale [Aide]</a></li>"
+    html = html + "<li><a href='phx://feedback'>phx://feedback — Partager des idees et des commentaires [Aide]</a></li>"
+    html = html + "<li><a href='phx://changelog'>phx://changelog — Journal des versions [Aide]</a></li>"
+    html = html + "<li><a href='phx://license'>phx://license — Licence MIT [Aide]</a></li>"
+    html = html + "<li><a href='phx://about'>phx://about — A propos de Phoenix Browser [Aide]</a></li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}

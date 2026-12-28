@@ -1,0 +1,382 @@
+// Interface principale et état centralisé du navigateur Phoenix Browser (zero-GC)
+module ui_chrome {
+
+import dom_html
+import toast
+import themes_page
+import cookies_page
+import permissions_page
+import certificates_page
+import network_page
+import storage_page
+import cache_page
+import privacy_page
+import settings_page
+import home_page
+import downloads_page
+import shortcuts_page
+import duckduck_page
+import search_engines_page
+import about_page
+import diagnostics_page
+import memory_page
+import system_info_page
+
+struct Visit {
+    url: str
+    section: int
+    query: str
+    scroll: int
+}
+
+struct Tab {
+    visits: list<Visit>
+    position: int
+    last_visit: int
+    settings_section: int
+    settings_query: str
+    webview_revision: int
+    id: int
+    title: str
+    url: str
+    dom: dom_html.Document
+    scroll_y: int
+    pinned: bool
+}
+
+struct MenuItem {
+    id: str
+    label: str
+    shortcut: str
+    parent_menu: str
+}
+
+struct MenuToggles {
+    offline_mode: bool
+    fullscreen_mode: bool
+    personal_bar_mode: int
+    page_style_mode: int
+    sidebar_mode: int
+    closed_tabs: list<Tab>
+    closed_tab_count: int
+    devtools_open: bool
+    devtools_tab: int
+    responsive_open: bool
+    responsive_w: int
+    responsive_h: int
+}
+
+struct BrowserUI {
+    next_tab_id: int
+    navigation_revision: int
+    active_tab_idx: int
+    url_input: str
+    tab_count: int
+    max_tabs: int
+    tabs: list<Tab>
+    menu_bar_count: int
+    menu_bar: list<MenuItem>
+    submenu_count: int
+    submenus: list<MenuItem>
+    active_menu_id: str
+    should_quit: bool
+    toggles: MenuToggles
+    toast: toast.ToastState
+    themes: themes_page.ThemeStore
+    cookies: cookies_page.CookieStore
+    permissions: permissions_page.PermissionsStore
+    certificates: certificates_page.CertStore
+    network: network_page.NetworkStore
+    storage: storage_page.StorageStore
+    cache: cache_page.CacheStore
+    privacy: privacy_page.PrivacyConfig
+    settings: settings_page.BrowserSettings
+    home: home_page.HomeState
+    downloads: downloads_page.DownloadsStore
+    shortcuts_cfg: shortcuts_page.ShortcutsConfig
+    search: search_engines_page.SearchEnginesConfig
+    duckduck: duckduck_page.DuckDuckState
+    about: about_page.AboutInfo
+    diagnostics: diagnostics_page.DiagnosticsReport
+    memory: memory_page.MemoryStats
+    system_snap: system_info_page.SystemSnapshot
+}
+
+fn init_ui() -> BrowserUI {
+    let mut tabs = VM.ALLOC_ZERO_ARRAY(64)
+    tabs[0] = Tab { visits: VM.ALLOC_ZERO_ARRAY(128), position: -1, last_visit: -1, settings_section: 0, settings_query: "", webview_revision: 0, id: 1, title: "1. Phoenix Browser", url: "phx://home", dom: dom_html.empty(), scroll_y: 0, pinned: false }
+
+    let mut top_menus = VM.ALLOC_ZERO_ARRAY(12)
+    top_menus[0] = MenuItem { id: "menu_file",      label: "Fichier",    shortcut: "", parent_menu: "" }
+    top_menus[1] = MenuItem { id: "menu_edit",      label: "Edition",    shortcut: "", parent_menu: "" }
+    top_menus[2] = MenuItem { id: "menu_view",      label: "Affichage",  shortcut: "", parent_menu: "" }
+    top_menus[3] = MenuItem { id: "menu_history",   label: "Historique", shortcut: "", parent_menu: "" }
+    top_menus[4] = MenuItem { id: "menu_bookmarks", label: "Favoris",    shortcut: "", parent_menu: "" }
+    top_menus[5] = MenuItem { id: "menu_tools",     label: "Outils",     shortcut: "", parent_menu: "" }
+    top_menus[6] = MenuItem { id: "menu_security",  label: "Securite",   shortcut: "", parent_menu: "" }
+    top_menus[7] = MenuItem { id: "menu_window",    label: "Fenetre",    shortcut: "", parent_menu: "" }
+    top_menus[8] = MenuItem { id: "menu_help",      label: "Aide",       shortcut: "", parent_menu: "" }
+
+    let mut subs = VM.ALLOC_ZERO_ARRAY(128)
+    // Fichier
+    subs[0]  = MenuItem { id: "new_tab",            label: "Nouvel onglet",            shortcut: "Ctrl+T",   parent_menu: "menu_file" }
+    subs[1]  = MenuItem { id: "sub_containers",     label: "Nouvel onglet conteneur",  shortcut: ">",        parent_menu: "menu_file" }
+    subs[2]  = MenuItem { id: "new_window",         label: "Nouvelle fenetre",         shortcut: "Ctrl+N",   parent_menu: "menu_file" }
+    subs[3]  = MenuItem { id: "new_private_window", label: "Nouvelle fenetre privee",  shortcut: "Ctrl+Maj+P", parent_menu: "menu_file" }
+    subs[4]  = MenuItem { id: "open_file",          label: "Ouvrir un fichier...",     shortcut: "Ctrl+O",   parent_menu: "menu_file" }
+    subs[5]  = MenuItem { id: "close_tab",          label: "Fermer l'onglet",          shortcut: "Ctrl+W",   parent_menu: "menu_file" }
+    subs[6]  = MenuItem { id: "close_window",       label: "Fermer la fenetre",        shortcut: "Ctrl+Maj+W", parent_menu: "menu_file" }
+    subs[7]  = MenuItem { id: "save_page_as",       label: "Enregistrer sous...",      shortcut: "Ctrl+S",   parent_menu: "menu_file" }
+    subs[8]  = MenuItem { id: "email_page_link",    label: "Envoyer par e-mail un lien vers la page...", shortcut: "", parent_menu: "menu_file" }
+    subs[9]  = MenuItem { id: "print_page",         label: "Imprimer...",              shortcut: "Ctrl+P",   parent_menu: "menu_file" }
+    subs[10] = MenuItem { id: "import_html",        label: "Importer depuis un autre navigateur...", shortcut: "", parent_menu: "menu_file" }
+    subs[11] = MenuItem { id: "toggle_offline",     label: "Travailler hors connexion", shortcut: "",       parent_menu: "menu_file" }
+    subs[12] = MenuItem { id: "quit_app",           label: "Quitter",                  shortcut: "Ctrl+Q",   parent_menu: "menu_file" }
+    // Edition
+    subs[13] = MenuItem { id: "edit_undo",          label: "Annuler",                  shortcut: "Ctrl+Z",     parent_menu: "menu_edit" }
+    subs[14] = MenuItem { id: "edit_redo",          label: "Retablir",                 shortcut: "Ctrl+Maj+Z", parent_menu: "menu_edit" }
+    subs[15] = MenuItem { id: "edit_cut",           label: "Couper",                   shortcut: "Ctrl+X",     parent_menu: "menu_edit" }
+    subs[16] = MenuItem { id: "edit_copy",          label: "Copier",                   shortcut: "Ctrl+C",     parent_menu: "menu_edit" }
+    subs[17] = MenuItem { id: "edit_paste",         label: "Coller",                   shortcut: "Ctrl+V",     parent_menu: "menu_edit" }
+    subs[18] = MenuItem { id: "edit_delete",        label: "Supprimer",                shortcut: "Suppr",      parent_menu: "menu_edit" }
+    subs[19] = MenuItem { id: "edit_select_all",    label: "Tout selectionner",        shortcut: "Ctrl+A",     parent_menu: "menu_edit" }
+    subs[20] = MenuItem { id: "find_in_page",       label: "Rechercher dans la page...", shortcut: "Ctrl+F",   parent_menu: "menu_edit" }
+    subs[21] = MenuItem { id: "find_next",          label: "Rechercher le suivant",    shortcut: "Ctrl+G",     parent_menu: "menu_edit" }
+    subs[22] = MenuItem { id: "open_settings",      label: "Parametres",               shortcut: "",           parent_menu: "menu_edit" }
+    // Affichage
+    subs[23] = MenuItem { id: "sub_toolbars",       label: "Barres d'outils",          shortcut: ">",        parent_menu: "menu_view" }
+    subs[24] = MenuItem { id: "sub_sidebar",        label: "Panneau lateral",          shortcut: ">",        parent_menu: "menu_view" }
+    subs[25] = MenuItem { id: "sub_zoom",           label: "Zoom",                     shortcut: ">",        parent_menu: "menu_view" }
+    subs[26] = MenuItem { id: "sub_page_style",     label: "Style de la page",         shortcut: ">",        parent_menu: "menu_view" }
+    subs[27] = MenuItem { id: "repair_encoding",    label: "Reparer l'encodage du texte", shortcut: "",     parent_menu: "menu_view" }
+    subs[28] = MenuItem { id: "toggle_fullscreen",  label: "Plein ecran",              shortcut: "F11",      parent_menu: "menu_view" }
+    // Historique
+    subs[29] = MenuItem { id: "open_history",       label: "Afficher l'historique",        shortcut: "Ctrl+Maj+H",     parent_menu: "menu_history" }
+    subs[30] = MenuItem { id: "clear_history",      label: "Supprimer l'historique recent...", shortcut: "Ctrl+Maj+Suppr", parent_menu: "menu_history" }
+    subs[31] = MenuItem { id: "restore_session",    label: "Restaurer la session precedente", shortcut: "",            parent_menu: "menu_history" }
+    subs[32] = MenuItem { id: "search_history",     label: "Rechercher dans l'historique", shortcut: "",               parent_menu: "menu_history" }
+    subs[33] = MenuItem { id: "search_tabs",        label: "Rechercher des onglets",       shortcut: "Ctrl+Maj+A",     parent_menu: "menu_history" }
+    subs[34] = MenuItem { id: "sub_closed_tabs",    label: "Onglets recemment fermes",     shortcut: ">",              parent_menu: "menu_history" }
+    subs[35] = MenuItem { id: "sub_closed_windows", label: "Fenetres recemment fermees",   shortcut: ">",              parent_menu: "menu_history" }
+    // Favoris
+    subs[36] = MenuItem { id: "open_bookmarks",     label: "Organiser les marque-pages",  shortcut: "Ctrl+Maj+O", parent_menu: "menu_bookmarks" }
+    subs[37] = MenuItem { id: "toggle_bookmark",    label: "Marquer l'onglet courant...", shortcut: "Ctrl+D",     parent_menu: "menu_bookmarks" }
+    subs[38] = MenuItem { id: "search_bookmarks",   label: "Rechercher des marque-pages", shortcut: "",           parent_menu: "menu_bookmarks" }
+    subs[39] = MenuItem { id: "bookmark_all_tabs",  label: "Marquer tous les onglets...", shortcut: "Ctrl+Maj+D", parent_menu: "menu_bookmarks" }
+    subs[40] = MenuItem { id: "sub_bookmarks_bar",  label: "Barre personnelle",           shortcut: ">",          parent_menu: "menu_bookmarks" }
+    subs[41] = MenuItem { id: "sub_other_bookmarks", label: "Autres marque-pages",        shortcut: ">",          parent_menu: "menu_bookmarks" }
+    // Outils
+    subs[42] = MenuItem { id: "open_downloads",     label: "Telechargements",          shortcut: "Ctrl+Maj+Y", parent_menu: "menu_tools" }
+    subs[43] = MenuItem { id: "open_addons",        label: "Extensions et themes",     shortcut: "Ctrl+Maj+F", parent_menu: "menu_tools" }
+    subs[44] = MenuItem { id: "toggle_tab_view",    label: "Affichage Onglet",         shortcut: "",           parent_menu: "menu_tools" }
+    subs[45] = MenuItem { id: "edit_pdf",           label: "Modifier un PDF...",       shortcut: "",           parent_menu: "menu_tools" }
+    subs[46] = MenuItem { id: "sub_browser_tools",  label: "Outils du navigateur",     shortcut: ">",          parent_menu: "menu_tools" }
+    subs[47] = MenuItem { id: "page_info",          label: "Informations sur la page", shortcut: "Ctrl+I",     parent_menu: "menu_tools" }
+    // Outils du navigateur (sous-menu)
+    subs[48] = MenuItem { id: "open_devtools",          label: "Outils de developpement web", shortcut: "Ctrl+Maj+I", parent_menu: "sub_browser_tools" }
+    subs[49] = MenuItem { id: "open_tasks",             label: "Gestionnaire de taches",      shortcut: "Maj+Echap",  parent_menu: "sub_browser_tools" }
+    // Securite
+    subs[50] = MenuItem { id: "open_privacy",       label: "Confidentialite & Shield", shortcut: "",         parent_menu: "menu_security" }
+    subs[51] = MenuItem { id: "open_cookies",       label: "Cookies en memoire",       shortcut: "",         parent_menu: "menu_security" }
+    subs[52] = MenuItem { id: "open_permissions",   label: "Permissions par site",     shortcut: "",         parent_menu: "menu_security" }
+    subs[53] = MenuItem { id: "open_certificates",  label: "Certificats TLS",          shortcut: "",         parent_menu: "menu_security" }
+    subs[54] = MenuItem { id: "toggle_shield",      label: "Activer/Couper Shield",    shortcut: "",         parent_menu: "menu_security" }
+    // Fenetre
+    subs[55] = MenuItem { id: "next_tab",           label: "Onglet suivant",           shortcut: "Ctrl+Tab", parent_menu: "menu_window" }
+    subs[56] = MenuItem { id: "prev_tab",           label: "Onglet precedent",         shortcut: "",         parent_menu: "menu_window" }
+    subs[57] = MenuItem { id: "open_system",        label: "Informations systeme",     shortcut: "",         parent_menu: "menu_window" }
+    // Aide
+    subs[58] = MenuItem { id: "open_help",          label: "Documentation locale",     shortcut: "F1",       parent_menu: "menu_help" }
+    subs[59] = MenuItem { id: "open_urls",          label: "Index phx://urls",         shortcut: "",         parent_menu: "menu_help" }
+    subs[60] = MenuItem { id: "open_changelog",     label: "Journal des versions",     shortcut: "",         parent_menu: "menu_help" }
+    subs[61] = MenuItem { id: "open_license",       label: "Licence MIT",              shortcut: "",         parent_menu: "menu_help" }
+    subs[62] = MenuItem { id: "open_about",         label: "A propos de Phoenix",      shortcut: "",         parent_menu: "menu_help" }
+    // Sous-menu cascade : Zoom (sub_zoom)
+    subs[63] = MenuItem { id: "zoom_in",            label: "Zoom avant",               shortcut: "Ctrl++",   parent_menu: "sub_zoom" }
+    subs[64] = MenuItem { id: "zoom_out",           label: "Zoom arriere",             shortcut: "Ctrl+-",   parent_menu: "sub_zoom" }
+    subs[65] = MenuItem { id: "zoom_reset",         label: "Taille reelle",            shortcut: "Ctrl+0",   parent_menu: "sub_zoom" }
+    subs[66] = MenuItem { id: "toggle_text_zoom",   label: "Agrandir uniquement le texte", shortcut: "",     parent_menu: "sub_zoom" }
+    // Sous-menu cascade : Securite & Shield (sub_security)
+    subs[67] = MenuItem { id: "open_privacy",       label: "Confidentialite & Shield", shortcut: "",         parent_menu: "sub_security" }
+    subs[68] = MenuItem { id: "open_cookies",       label: "Cookies en memoire",       shortcut: "",         parent_menu: "sub_security" }
+    subs[69] = MenuItem { id: "open_permissions",   label: "Permissions par site",     shortcut: "",         parent_menu: "sub_security" }
+    subs[70] = MenuItem { id: "open_certificates",  label: "Certificats TLS",          shortcut: "",         parent_menu: "sub_security" }
+    subs[71] = MenuItem { id: "reset_privacy_counters", label: "Reinitialiser Shield", shortcut: "",         parent_menu: "sub_security" }
+
+    // Fenetre > Pages systeme
+    subs[72] = MenuItem { id: "sub_system_pages", label: "Pages systeme", shortcut: ">", parent_menu: "menu_window" }
+    subs[73] = MenuItem { id: "open_history",      label: "Historique",       shortcut: "", parent_menu: "sub_system_pages" }
+    subs[74] = MenuItem { id: "open_bookmarks",    label: "Favoris",          shortcut: "", parent_menu: "sub_system_pages" }
+    subs[75] = MenuItem { id: "open_downloads",    label: "Telechargements",  shortcut: "", parent_menu: "sub_system_pages" }
+    subs[76] = MenuItem { id: "open_privacy",      label: "Confidentialite",  shortcut: "", parent_menu: "sub_system_pages" }
+    subs[77] = MenuItem { id: "open_cookies",      label: "Cookies memoire",  shortcut: "", parent_menu: "sub_system_pages" }
+    subs[78] = MenuItem { id: "open_permissions",  label: "Permissions",      shortcut: "", parent_menu: "sub_system_pages" }
+    subs[79] = MenuItem { id: "open_certificates", label: "Certificats TLS",  shortcut: "", parent_menu: "sub_system_pages" }
+    subs[80] = MenuItem { id: "open_network",      label: "Journal reseau",   shortcut: "", parent_menu: "sub_system_pages" }
+    subs[81] = MenuItem { id: "open_storage",      label: "Stockage local",   shortcut: "", parent_menu: "sub_system_pages" }
+    subs[82] = MenuItem { id: "open_cache",        label: "Cache memoire",    shortcut: "", parent_menu: "sub_system_pages" }
+    subs[83] = MenuItem { id: "open_themes",       label: "Themes visuels",   shortcut: "", parent_menu: "sub_system_pages" }
+    subs[84] = MenuItem { id: "open_settings",     label: "Parametres",       shortcut: "", parent_menu: "sub_system_pages" }
+    subs[85] = MenuItem { id: "open_urls",         label: "Index phx://urls", shortcut: "", parent_menu: "sub_system_pages" }
+
+    // Fenetre > Pages d'accueil
+    subs[86] = MenuItem { id: "sub_home_pages", label: "Pages d'accueil", shortcut: ">", parent_menu: "menu_window" }
+    subs[87] = MenuItem { id: "open_home", label: "1. Phoenix Browser", shortcut: "", parent_menu: "sub_home_pages" }
+    subs[88] = MenuItem { id: "open_duckduck", label: "2. DuckDuck Search", shortcut: "", parent_menu: "sub_home_pages" }
+
+    // Menu principal de la barre de navigation
+    subs[89] = MenuItem { id: "new_tab", label: "Nouvel onglet", shortcut: "", parent_menu: "menu_app" }
+    subs[90] = MenuItem { id: "open_bookmarks", label: "Marque-pages", shortcut: "", parent_menu: "menu_app" }
+    subs[91] = MenuItem { id: "open_history", label: "Historique", shortcut: "", parent_menu: "menu_app" }
+    subs[92] = MenuItem { id: "open_downloads", label: "Telechargements", shortcut: "", parent_menu: "menu_app" }
+    subs[93] = MenuItem { id: "open_themes", label: "Themes visuels", shortcut: "", parent_menu: "menu_app" }
+    subs[94] = MenuItem { id: "sub_zoom", label: "Zoom", shortcut: ">", parent_menu: "menu_app" }
+    subs[95] = MenuItem { id: "open_settings", label: "Parametres", shortcut: "", parent_menu: "menu_app" }
+    subs[96] = MenuItem { id: "sub_system_pages", label: "Pages systeme", shortcut: ">", parent_menu: "menu_app" }
+    subs[97] = MenuItem { id: "open_help", label: "Aide", shortcut: "", parent_menu: "menu_app" }
+    subs[98] = MenuItem { id: "quit_app", label: "Quitter", shortcut: "", parent_menu: "menu_app" }
+    subs[99] = MenuItem { id: "remote_debugging", label: "Debogage distant", shortcut: "", parent_menu: "sub_browser_tools" }
+    subs[100] = MenuItem { id: "open_addons", label: "Extensions et themes", shortcut: "", parent_menu: "menu_app" }
+
+    // Sous-menu cascade : Nouvel onglet conteneur (sub_containers)
+    subs[101] = MenuItem { id: "container_personal", label: "Personnel", shortcut: "", parent_menu: "sub_containers" }
+    subs[102] = MenuItem { id: "container_work",     label: "Travail",   shortcut: "", parent_menu: "sub_containers" }
+    subs[103] = MenuItem { id: "container_shopping", label: "Achats",    shortcut: "", parent_menu: "sub_containers" }
+    subs[104] = MenuItem { id: "container_banking",  label: "Banque",    shortcut: "", parent_menu: "sub_containers" }
+
+    // Sous-menus Affichage : Barres d'outils, Barre personnelle, Panneau lateral, Style de la page
+    subs[105] = MenuItem { id: "toggle_menubar",      label: "Barre de menus",                    shortcut: "",           parent_menu: "sub_toolbars" }
+    subs[106] = MenuItem { id: "sub_personal_bar",    label: "Barre personnelle",                 shortcut: ">",          parent_menu: "sub_toolbars" }
+    subs[107] = MenuItem { id: "customize_toolbar",   label: "Personnaliser la barre d'outils...", shortcut: "",          parent_menu: "sub_toolbars" }
+    subs[108] = MenuItem { id: "personal_bar_always", label: "Toujours afficher",                 shortcut: "",           parent_menu: "sub_personal_bar" }
+    subs[109] = MenuItem { id: "personal_bar_newtab", label: "Afficher seulement sur la page de nouvel onglet", shortcut: "", parent_menu: "sub_personal_bar" }
+    subs[110] = MenuItem { id: "personal_bar_never",  label: "Ne jamais afficher",                shortcut: "Ctrl+Maj+B", parent_menu: "sub_personal_bar" }
+    subs[111] = MenuItem { id: "sidebar_history",     label: "Historique",                        shortcut: "Ctrl+H",     parent_menu: "sub_sidebar" }
+    subs[112] = MenuItem { id: "sidebar_bookmarks",   label: "Marque-pages",                      shortcut: "Ctrl+B",     parent_menu: "sub_sidebar" }
+    subs[113] = MenuItem { id: "sidebar_passwords",   label: "Mots de passe",                     shortcut: "",           parent_menu: "sub_sidebar" }
+    subs[114] = MenuItem { id: "page_style_none",     label: "Aucun style",                       shortcut: "",           parent_menu: "sub_page_style" }
+    subs[115] = MenuItem { id: "page_style_basic",    label: "Style de base de la page",          shortcut: "",           parent_menu: "sub_page_style" }
+
+    // Sous-menus Historique
+    subs[116] = MenuItem { id: "reopen_all_tabs",     label: "Rouvrir tous les onglets",          shortcut: "",           parent_menu: "sub_closed_tabs" }
+    subs[117] = MenuItem { id: "no_closed_windows",   label: "Aucune fenetre fermee",             shortcut: "",           parent_menu: "sub_closed_windows" }
+
+    // Sous-menu Autres marque-pages
+    subs[118] = MenuItem { id: "empty_other_bookmarks", label: "(Vide)",                          shortcut: "",           parent_menu: "sub_other_bookmarks" }
+    subs[119] = MenuItem { id: "open_console",          label: "Console du navigateur",           shortcut: "Ctrl+Maj+J", parent_menu: "sub_browser_tools" }
+    subs[120] = MenuItem { id: "toggle_responsive_view", label: "Vue adaptative",                 shortcut: "Ctrl+Maj+M", parent_menu: "sub_browser_tools" }
+    subs[121] = MenuItem { id: "toggle_eyedropper",     label: "Pipette",                         shortcut: "",           parent_menu: "sub_browser_tools" }
+    subs[122] = MenuItem { id: "view_page_source",      label: "Code source de la page",          shortcut: "Ctrl+U",     parent_menu: "sub_browser_tools" }
+    subs[123] = MenuItem { id: "open_addons",           label: "Extensions de developpement",     shortcut: "",           parent_menu: "sub_browser_tools" }
+
+    return BrowserUI {
+        next_tab_id: 2,
+        navigation_revision: 0,
+        active_tab_idx: 0,
+        url_input: "phx://home",
+        tab_count: 1,
+        max_tabs: 64,
+        tabs: tabs,
+        menu_bar_count: 9,
+        menu_bar: top_menus,
+        submenu_count: 124,
+        submenus: subs,
+        active_menu_id: "",
+        should_quit: false,
+        toggles: MenuToggles {
+            offline_mode: false,
+            fullscreen_mode: false,
+            personal_bar_mode: 0,
+            page_style_mode: 1,
+            sidebar_mode: 0,
+            closed_tabs: VM.ALLOC_ZERO_ARRAY(16),
+            closed_tab_count: 0,
+            devtools_open: false,
+            devtools_tab: 0,
+            responsive_open: false,
+            responsive_w: 320,
+            responsive_h: 480
+        },
+        toast: toast.init(),
+        themes: themes_page.init(),
+        cookies: cookies_page.init(),
+        permissions: permissions_page.init(),
+        certificates: certificates_page.init(),
+        network: network_page.init(100),
+        storage: storage_page.init(),
+        cache: cache_page.init(128, 65536),
+        privacy: privacy_page.init(),
+        settings: settings_page.init(),
+        home: home_page.init(),
+        downloads: downloads_page.init(),
+        shortcuts_cfg: shortcuts_page.init(),
+        search: search_engines_page.init(),
+        duckduck: duckduck_page.init(),
+        about: about_page.init(),
+        diagnostics: diagnostics_page.init(),
+        memory: memory_page.init(),
+        system_snap: system_info_page.default_snapshot()
+    }
+}
+
+// La position courante est sauvegardée au départ, après les saisies et le défilement.
+fn save_visit(ui: mut BrowserUI) {
+    let i: int = ui.active_tab_idx
+    let pos: int = ui.tabs[i].position
+    if pos < 0 { return }
+    let mut visits = ui.tabs[i].visits
+    visits[pos] = Visit { url: ui.tabs[i].url, section: ui.tabs[i].settings_section, query: ui.tabs[i].settings_query, scroll: ui.tabs[i].scroll_y }
+}
+
+fn advance_visit(ui: mut BrowserUI) {
+    save_visit(ui)
+    let i: int = ui.active_tab_idx
+    let mut next: int = ui.tabs[i].position + 1
+    if next == 128 {
+        let mut visits = ui.tabs[i].visits
+        for j in 0..127 { visits[j] = visits[j + 1] }
+        next = 127
+    }
+    ui.tabs[i].position = next
+    ui.tabs[i].last_visit = next
+}
+
+fn select_settings_section(ui: mut BrowserUI, section: int) {
+    let i: int = ui.active_tab_idx
+    if ui.tabs[i].settings_section == section { return }
+    advance_visit(ui)
+    ui.tabs[i].settings_section = section
+}
+
+fn new_tab(ui: mut BrowserUI, url: str) -> int {
+    if ui.tab_count >= ui.max_tabs { return -1 }
+    let id: int = ui.next_tab_id
+    ui.next_tab_id = ui.next_tab_id + 1
+    let idx: int = ui.tab_count
+    ui.tabs[idx] = Tab { visits: VM.ALLOC_ZERO_ARRAY(128), position: -1, last_visit: -1, settings_section: 0, settings_query: "", webview_revision: 0, id: id, title: "Nouvel onglet", url: url, dom: dom_html.empty(), scroll_y: 0, pinned: false }
+    ui.navigation_revision = ui.navigation_revision + 1
+    ui.tab_count = ui.tab_count + 1
+    ui.active_tab_idx = idx
+    ui.url_input = url
+    return id
+}
+
+fn close_active_tab(ui: mut BrowserUI) -> bool {
+    if ui.tab_count <= 1 { return false }
+    let idx: int = ui.active_tab_idx
+    if ui.toggles.closed_tab_count < 16 {
+        ui.toggles.closed_tabs[ui.toggles.closed_tab_count] = ui.tabs[idx]
+        ui.toggles.closed_tab_count = ui.toggles.closed_tab_count + 1
+    }
+    let last: int = ui.tab_count - 1
+    for i in idx..last {
+        ui.tabs[i] = ui.tabs[i + 1]
+    }
+    ui.navigation_revision = ui.navigation_revision + 1
+    ui.tab_count = last
+    if ui.active_tab_idx >= ui.tab_count { ui.active_tab_idx = ui.tab_count - 1 }
+    ui.url_input = ui.tabs[ui.active_tab_idx].url
+    return true
+}
+
+}

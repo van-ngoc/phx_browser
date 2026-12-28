@@ -1,0 +1,58 @@
+// Système de notifications éphémères locales (toasts) pour l'interface du navigateur
+module toast {
+
+import str_utils
+
+enum ToastLevel {
+    INFO,
+    WARN,
+    ERROR
+}
+
+struct ToastState {
+    visible: bool
+    message: str
+    level: ToastLevel
+    ttl_frames: int
+}
+
+fn init() -> ToastState {
+    return ToastState {
+        visible: false,
+        message: "",
+        level: ToastLevel.INFO,
+        ttl_frames: 0
+    }
+}
+
+fn level_label(lvl: ToastLevel) -> str {
+    if lvl == ToastLevel.WARN { return "WARN" }
+    if lvl == ToastLevel.ERROR { return "ERROR" }
+    return "INFO"
+}
+
+fn show(t: mut ToastState, message: str, level: ToastLevel, ttl_frames: int) {
+    t.visible = true
+    t.message = str_utils.trim_str(message)
+    t.level = level
+    t.ttl_frames = (ttl_frames > 0) ? ttl_frames : 60
+}
+
+fn tick(t: mut ToastState) {
+    if !t.visible { return }
+    if t.ttl_frames > 0 {
+        t.ttl_frames = t.ttl_frames - 1
+    }
+    if t.ttl_frames <= 0 {
+        t.visible = false
+        t.message = ""
+    }
+}
+
+fn dismiss(t: mut ToastState) {
+    t.visible = false
+    t.message = ""
+    t.ttl_frames = 0
+}
+
+}

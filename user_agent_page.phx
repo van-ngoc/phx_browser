@@ -1,0 +1,81 @@
+// Page système phx://user-agent : gestionnaire local de la chaîne User-Agent (zéro-GC)
+module user_agent_page
+
+struct UserAgentPreset {
+    id: str
+    label: str
+    value: str
+}
+
+struct UserAgentConfig {
+    active_id: str
+    custom_value: str
+    presets: list<UserAgentPreset>
+}
+
+fn init() -> UserAgentConfig {
+    return UserAgentConfig {
+        active_id: "phoenix",
+        custom_value: "",
+        presets: [
+            UserAgentPreset {
+                id: "phoenix",
+                label: "Phoenix Browser (defaut)",
+                value: "Mozilla/5.0 (X11; Linux x86_64) PhoenixBrowser/1.0.0"
+            },
+            UserAgentPreset {
+                id: "privacy_min",
+                label: "Minimaliste (confidentialite)",
+                value: "Mozilla/5.0 (compatible; Phoenix/1.0)"
+            },
+            UserAgentPreset {
+                id: "mobile",
+                label: "Mobile generique",
+                value: "Mozilla/5.0 (Linux; Android 14) PhoenixBrowser/1.0.0 Mobile"
+            }
+        ]
+    }
+}
+
+fn select_preset(ua: mut UserAgentConfig, id: str) -> bool {
+    let target: str = trim(id)
+    for p in ua.presets {
+        if p.id == target {
+            ua.active_id = target
+            ua.custom_value = ""
+            return true
+        }
+    }
+    return false
+}
+
+fn set_custom(ua: mut UserAgentConfig, value: str) -> bool {
+    let v: str = trim(value)
+    if len(v) == 0 { return false }
+    ua.active_id = "custom"
+    ua.custom_value = v
+    return true
+}
+
+fn get_active_value(ua: UserAgentConfig) -> str {
+    if ua.active_id == "custom" && len(ua.custom_value) > 0 {
+        return ua.custom_value
+    }
+    for p in ua.presets {
+        if p.id == ua.active_id { return p.value }
+    }
+    return ua.presets[0].value
+}
+
+fn render_page_html(ua: UserAgentConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>User-Agent (phx://user-agent)</h1>"
+    html = html + "<p>Identifiant actif : <code>" + get_active_value(ua) + "</code></p>"
+    html = html + "<h2>Profils disponibles</h2>"
+    for p in ua.presets {
+        let marker: str = (p.id == ua.active_id) ? "[ACTIF]" : "[ ]"
+        html = html + "<li>" + marker + " <b>" + p.label + "</b> (<code>" + p.id + "</code>) — <code>" + p.value + "</code></li>"
+    }
+    html = html + "</body></html>"
+    return html
+}
