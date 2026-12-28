@@ -1,0 +1,100 @@
+// Page système phx://notes : gestionnaire local de notes rapides (zéro-GC)
+module notes_page
+
+struct NoteEntry {
+    id: str
+    title: str
+    body: str
+    pinned: bool
+    updated_at: str
+}
+
+struct NotesStore {
+    items: list<NoteEntry>
+}
+
+fn init() -> NotesStore {
+    return NotesStore {
+        items: [
+            NoteEntry {
+                id: "note_welcome",
+                title: "Bienvenue",
+                body: "Notes locales conservees en memoire sans GC.",
+                pinned: true,
+                updated_at: "2026-12-26"
+            }
+        ]
+    }
+}
+
+fn upsert_note(ns: mut NotesStore, id: str, title: str, body: str, updated_at: str) -> bool {
+    let nid: str = trim(id)
+    let ntitle: str = trim(title)
+    if len(nid) == 0 || len(ntitle) == 0 { return false }
+
+    for i in 0..len(ns.items) {
+        if ns.items[i].id == nid {
+            ns.items[i].title = ntitle
+            ns.items[i].body = trim(body)
+            ns.items[i].updated_at = trim(updated_at)
+            return true
+        }
+    }
+
+    ns.items.push(NoteEntry {
+        id: nid,
+        title: ntitle,
+        body: trim(body),
+        pinned: false,
+        updated_at: trim(updated_at)
+    })
+    return true
+}
+
+fn toggle_pin(ns: mut NotesStore, id: str) -> (bool, bool) {
+    let target: str = trim(id)
+    for i in 0..len(ns.items) {
+        if ns.items[i].id == target {
+            ns.items[i].pinned = !ns.items[i].pinned
+            return (true, ns.items[i].pinned)
+        }
+    }
+    return (false, false)
+}
+
+fn remove_note(ns: mut NotesStore, id: str) -> bool {
+    let target: str = trim(id)
+    for i in 0..len(ns.items) {
+        if ns.items[i].id == target {
+            ns.items.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn count_pinned(ns: NotesStore) -> int {
+    let mut n: int = 0
+    for it in ns.items {
+        if it.pinned { n = n + 1 }
+    }
+    return n
+}
+
+fn render_page_html(ns: NotesStore) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Notes locales (phx://notes)</h1>"
+    html = html + "<li><b>Total :</b> " + str(len(ns.items)) + " | <b>Epinglees :</b> " + str(count_pinned(ns)) + "</li>"
+    html = html + "<h2>Liste des notes</h2>"
+
+    if len(ns.items) == 0 {
+        html = html + "<p>Aucune note enregistree.</p>"
+    } else {
+        for it in ns.items {
+            let badge: str = it.pinned ? "[EPINGL.]" : "[ ]"
+            html = html + "<li>" + badge + " <b>" + it.title + "</b> (<code>" + it.id + "</code>, " + it.updated_at + ") — " + it.body + "</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}

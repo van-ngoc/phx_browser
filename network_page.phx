@@ -1,0 +1,83 @@
+// Page système phx://network : journal réseau local en mémoire
+module network_page {
+
+import str_utils
+
+enum NetStatus { OK, BLOCKED, ERROR }
+struct NetEntry { id: int, method: str, url: str, status_code: int, latency_ms: int, status: NetStatus }
+struct NetworkStore {
+    next_id: int
+    max_entries: int
+    item_count: int
+    items: list<NetEntry>
+}
+
+fn init(max_entries: int) -> NetworkStore {
+    let cap: int = (max_entries > 0) ? max_entries : 100
+    return NetworkStore {
+        next_id: 1,
+        max_entries: cap,
+        item_count: 0,
+        items: VM.ALLOC_ZERO_ARRAY(cap)
+    }
+}
+
+fn status_label(s: NetStatus) -> str {
+    if s == NetStatus.BLOCKED { return "BLOQUE" }
+    if s == NetStatus.ERROR { return "ERREUR" }
+    return "OK"
+}
+
+fn record(ns: mut NetworkStore, method: str, url: str, status_code: int, latency_ms: int, status: NetStatus) -> int {
+    if ns.item_count >= ns.max_entries {
+        let last: int = ns.item_count - 1
+        for i in 0..last {
+            ns.items[i] = ns.items[i + 1]
+        }
+        ns.item_count = last
+    }
+    let m: str = str_utils.trim_str(method)
+    let id: int = ns.next_id
+    ns.next_id = ns.next_id + 1
+    let idx: int = ns.item_count
+    ns.items[idx] = NetEntry {
+        id: id,
+        method: (str_utils.slen(m) > 0) ? m : "GET",
+        url: str_utils.trim_str(url),
+        status_code: status_code,
+        latency_ms: (latency_ms >= 0) ? latency_ms : 0,
+        status: status
+    }
+    ns.item_count = ns.item_count + 1
+    return id
+}
+
+fn count_blocked(ns: NetworkStore) -> int {
+    let mut n: int = 0
+    for i in 0..ns.item_count {
+        if ns.items[i].status == NetStatus.BLOCKED { n = n + 1 }
+    }
+    return n
+}
+
+fn clear_all(ns: mut NetworkStore) -> int {
+    let removed: int = ns.item_count
+    ns.item_count = 0
+    return removed
+}
+
+fn render_page_html(ns: NetworkStore) -> str {
+    let mut html: str = "<html><body><h1>Journal reseau (phx://network)</h1>"
+    html = html + "<p>Requetes : " + str_utils.int_to_str(ns.item_count) + " / " + str_utils.int_to_str(ns.max_entries) + " | Bloquees par Shield : " + str_utils.int_to_str(count_blocked(ns)) + "</p>"
+    if ns.item_count == 0 {
+        html = html + "<p>Aucune requete enregistree dans cette session.</p>"
+    } else {
+        for i in 0..ns.item_count {
+            let it = ns.items[i]
+            html = html + "<li>[" + status_label(it.status) + "] <b>" + it.method + "</b> " + it.url + " — HTTP " + str_utils.int_to_str(it.status_code) + " (" + str_utils.int_to_str(it.latency_ms) + " ms)</li>"
+        }
+    }
+    return html + "</body></html>"
+}
+
+}

@@ -1,0 +1,56 @@
+// Page système phx://memory : suivi déterministe de l'allocation mémoire Zero-GC
+module memory_page {
+
+import str_utils
+
+struct MemoryRegion {
+    name: str
+    allocated_kb: int
+    ref_count: int
+    pinned: bool
+}
+
+struct MemoryStats {
+    total_budget_kb: int
+    region_count: int
+    regions: list<MemoryRegion>
+}
+
+fn init() -> MemoryStats {
+    let mut regions = VM.ALLOC_ZERO_ARRAY(8)
+    regions[0] = MemoryRegion { name: "dom_arena",     allocated_kb: 1024, ref_count: 1, pinned: true }
+    regions[1] = MemoryRegion { name: "history_store", allocated_kb: 256,  ref_count: 1, pinned: true }
+    regions[2] = MemoryRegion { name: "ui_chrome",     allocated_kb: 512,  ref_count: 1, pinned: true }
+    regions[3] = MemoryRegion { name: "page_cache",    allocated_kb: 2048, ref_count: 2, pinned: false }
+    return MemoryStats {
+        total_budget_kb: 262144,
+        region_count: 4,
+        regions: regions
+    }
+}
+
+fn total_used_kb(ms: MemoryStats) -> int {
+    let mut sum: int = 0
+    for i in 0..ms.region_count {
+        sum = sum + ms.regions[i].allocated_kb
+    }
+    return sum
+}
+
+fn render_page_html(ms: MemoryStats) -> str {
+    let used: int = total_used_kb(ms)
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Memoire Zero-GC (phx://memory)</h1>"
+    html = html + "<li><b>Utilisee :</b> " + str_utils.int_to_str(used) + " Ko / " + str_utils.int_to_str(ms.total_budget_kb) + " Ko</li>"
+    html = html + "<li><b>Regions actives :</b> " + str_utils.int_to_str(ms.region_count) + "</li>"
+    html = html + "<h2>Repartition par region</h2>"
+    for i in 0..ms.region_count {
+        let r = ms.regions[i]
+        let lock_badge: str = r.pinned ? "[FIXE]" : "[LIBERABLE]"
+        html = html + "<li>" + lock_badge + " <code>" + r.name + "</code> — " + str_utils.int_to_str(r.allocated_kb) + " Ko (refs : " + str_utils.int_to_str(r.ref_count) + ")</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}
+
+}
