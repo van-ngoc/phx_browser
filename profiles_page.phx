@@ -1,0 +1,100 @@
+// Page système phx://profiles : gestionnaire local des profils utilisateur isolés (zéro-GC)
+module profiles_page
+
+struct ProfileEntry {
+    id: str
+    name: str
+    theme: str
+    is_active: bool
+    private_mode: bool
+}
+
+struct ProfilesConfig {
+    items: list<ProfileEntry>
+}
+
+fn init() -> ProfilesConfig {
+    return ProfilesConfig {
+        items: [
+            ProfileEntry {
+                id: "default",
+                name: "Principal",
+                theme: "phoenix_light",
+                is_active: true,
+                private_mode: false
+            },
+            ProfileEntry {
+                id: "dev",
+                name: "Developpement",
+                theme: "phoenix_dark",
+                is_active: false,
+                private_mode: false
+            },
+            ProfileEntry {
+                id: "guest",
+                name: "Invite (ephemere)",
+                theme: "phoenix_light",
+                is_active: false,
+                private_mode: true
+            }
+        ]
+    }
+}
+
+fn switch_profile(pc: mut ProfilesConfig, id: str) -> bool {
+    let target: str = trim(id)
+    let mut found: bool = false
+    for p in pc.items {
+        if p.id == target {
+            found = true
+        }
+    }
+    if !found { return false }
+
+    for i in 0..len(pc.items) {
+        pc.items[i].is_active = (pc.items[i].id == target)
+    }
+    return true
+}
+
+fn add_profile(pc: mut ProfilesConfig, id: str, name: str, theme: str, private_mode: bool) -> bool {
+    let pid: str = trim(id)
+    let pname: str = trim(name)
+    let ptheme: str = trim(theme)
+    if len(pid) == 0 || len(pname) == 0 { return false }
+
+    for p in pc.items {
+        if p.id == pid { return false }
+    }
+
+    pc.items.push(ProfileEntry {
+        id: pid,
+        name: pname,
+        theme: (len(ptheme) > 0) ? ptheme : "phoenix_light",
+        is_active: false,
+        private_mode: private_mode
+    })
+    return true
+}
+
+fn get_active_id(pc: ProfilesConfig) -> str {
+    for p in pc.items {
+        if p.is_active { return p.id }
+    }
+    return "default"
+}
+
+fn render_page_html(pc: ProfilesConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Profils locaux (phx://profiles)</h1>"
+    html = html + "<p>Profil actif : <b>" + get_active_id(pc) + "</b> | Total : <b>" + str(len(pc.items)) + "</b></p>"
+    html = html + "<h2>Profils disponibles</h2>"
+    for p in pc.items {
+        let badge: str = p.is_active ? "[ACTIF]" : "[ ]"
+        let mode: str = p.private_mode ? " (prive)" : ""
+        html = html + "<li>" + badge + " <b>" + p.name + "</b>" + mode
+            + " (<code>" + p.id + "</code>) — theme : <code>" + p.theme + "</code></li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

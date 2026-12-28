@@ -1,0 +1,61 @@
+// Page système phx://privacy : tableau de bord de confidentialité local
+module privacy_page {
+
+import str_utils
+
+struct PrivacyToggleResult {
+    ok: bool
+    value: bool
+}
+
+struct PrivacyConfig {
+    history_mode: int
+    keep_visits: bool
+    shield_enabled: bool
+    https_only: bool
+    send_dnt: bool
+    strip_utm_params: bool
+    block_fingerprinting: bool
+    trackers_blocked: int
+    params_stripped: int
+    upgrades_to_https: int
+}
+
+fn init() -> PrivacyConfig {
+    return PrivacyConfig {
+        history_mode: 0, keep_visits: true,
+        shield_enabled: true, https_only: true, send_dnt: true,
+        strip_utm_params: true, block_fingerprinting: true,
+        trackers_blocked: 0, params_stripped: 0, upgrades_to_https: 0
+    }
+}
+
+fn record_tracker_blocked(pc: mut PrivacyConfig) { if pc.shield_enabled { pc.trackers_blocked = pc.trackers_blocked + 1 } }
+fn record_param_stripped(pc: mut PrivacyConfig, count: int) { if pc.strip_utm_params && count > 0 { pc.params_stripped = pc.params_stripped + count } }
+fn record_https_upgrade(pc: mut PrivacyConfig) { if pc.https_only { pc.upgrades_to_https = pc.upgrades_to_https + 1 } }
+
+fn toggle_setting(pc: mut PrivacyConfig, key: str) -> PrivacyToggleResult {
+    if key == "shield" { pc.shield_enabled = !pc.shield_enabled; return PrivacyToggleResult { ok: true, value: pc.shield_enabled } }
+    if key == "https_only" { pc.https_only = !pc.https_only; return PrivacyToggleResult { ok: true, value: pc.https_only } }
+    if key == "dnt" { pc.send_dnt = !pc.send_dnt; return PrivacyToggleResult { ok: true, value: pc.send_dnt } }
+    if key == "strip_utm" { pc.strip_utm_params = !pc.strip_utm_params; return PrivacyToggleResult { ok: true, value: pc.strip_utm_params } }
+    if key == "fingerprinting" { pc.block_fingerprinting = !pc.block_fingerprinting; return PrivacyToggleResult { ok: true, value: pc.block_fingerprinting } }
+    return PrivacyToggleResult { ok: false, value: false }
+}
+
+fn reset_counters(pc: mut PrivacyConfig) {
+    pc.trackers_blocked = 0
+    pc.params_stripped = 0
+    pc.upgrades_to_https = 0
+}
+
+fn render_page_html(pc: PrivacyConfig) -> str {
+    let mut html: str = "<html><body><h1>Confidentialite & Shield (phx://privacy)</h1>"
+    html = html + "<p>Traqueurs bloques : <b>" + str_utils.int_to_str(pc.trackers_blocked) + "</b> | UTM retires : <b>" + str_utils.int_to_str(pc.params_stripped) + "</b> | HTTPS : <b>" + str_utils.int_to_str(pc.upgrades_to_https) + "</b></p>"
+    html = html + "<li>[" + (pc.shield_enabled ? "ON" : "OFF") + "] <b>Bouclier anti-traceurs</b></li>"
+    html = html + "<li>[" + (pc.https_only ? "ON" : "OFF") + "] <b>Mode HTTPS uniquement</b></li>"
+    html = html + "<li>[" + (pc.send_dnt ? "ON" : "OFF") + "] <b>Do Not Track (DNT: 1)</b></li>"
+    return html + "</body></html>"
+}
+
+}

@@ -1,0 +1,70 @@
+// Page système phx://proxy : configuration locale du proxy réseau (zéro-GC)
+module proxy_page
+
+enum ProxyMode {
+    DIRECT,
+    SYSTEM,
+    MANUAL
+}
+
+struct ProxyConfig {
+    mode: ProxyMode
+    host: str
+    port: int
+    bypass_list: list<str>
+}
+
+fn init() -> ProxyConfig {
+    return ProxyConfig {
+        mode: ProxyMode.DIRECT,
+        host: "",
+        port: 0,
+        bypass_list: ["localhost", "127.0.0.1", "phx://*"]
+    }
+}
+
+fn mode_label(m: ProxyMode) -> str {
+    if m == ProxyMode.MANUAL { return "Manuel" }
+    if m == ProxyMode.SYSTEM { return "Systeme" }
+    return "Direct (aucun proxy)"
+}
+
+fn set_manual(pc: mut ProxyConfig, host: str, port: int) -> bool {
+    let h: str = trim(host)
+    if len(h) == 0 || port <= 0 || port > 65535 { return false }
+    pc.mode = ProxyMode.MANUAL
+    pc.host = h
+    pc.port = port
+    return true
+}
+
+fn set_direct(pc: mut ProxyConfig) {
+    pc.mode = ProxyMode.DIRECT
+    pc.host = ""
+    pc.port = 0
+}
+
+fn add_bypass(pc: mut ProxyConfig, pattern: str) -> bool {
+    let p: str = trim(pattern)
+    if len(p) == 0 { return false }
+    for item in pc.bypass_list {
+        if item == p { return false }
+    }
+    pc.bypass_list.push(p)
+    return true
+}
+
+fn render_page_html(pc: ProxyConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Configuration Proxy (phx://proxy)</h1>"
+    html = html + "<li><b>Mode actif :</b> " + mode_label(pc.mode) + "</li>"
+    if pc.mode == ProxyMode.MANUAL {
+        html = html + "<li><b>Hote :</b> <code>" + pc.host + ":" + str(pc.port) + "</code></li>"
+    }
+    html = html + "<h2>Exceptions (bypass)</h2>"
+    for b in pc.bypass_list {
+        html = html + "<li><code>" + b + "</code></li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

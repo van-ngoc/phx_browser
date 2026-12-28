@@ -1,0 +1,69 @@
+// Page système phx://print : configuration locale d'impression et d'export PDF (zéro-GC)
+module print_page
+
+enum PageOrientation {
+    PORTRAIT,
+    LANDSCAPE
+}
+
+struct PrintConfig {
+    paper_format: str
+    orientation: PageOrientation
+    margins_mm: int
+    scale_percent: int
+    include_headers: bool
+    include_backgrounds: bool
+    target_pdf_path: str
+}
+
+fn init() -> PrintConfig {
+    return PrintConfig {
+        paper_format: "A4",
+        orientation: PageOrientation.PORTRAIT,
+        margins_mm: 12,
+        scale_percent: 100,
+        include_headers: true,
+        include_backgrounds: false,
+        target_pdf_path: "phoenix_export.pdf"
+    }
+}
+
+fn orientation_label(o: PageOrientation) -> str {
+    if o == PageOrientation.LANDSCAPE { return "Paysage" }
+    return "Portrait"
+}
+
+fn toggle_orientation(pc: mut PrintConfig) -> PageOrientation {
+    if pc.orientation == PageOrientation.PORTRAIT {
+        pc.orientation = PageOrientation.LANDSCAPE
+    } else {
+        pc.orientation = PageOrientation.PORTRAIT
+    }
+    return pc.orientation
+}
+
+fn set_scale(pc: mut PrintConfig, percent: int) -> int {
+    let clamped: int = (percent < 25) ? 25 : ((percent > 200) ? 200 : percent)
+    pc.scale_percent = clamped
+    return pc.scale_percent
+}
+
+fn set_margins(pc: mut PrintConfig, mm: int) -> int {
+    let clamped: int = (mm < 0) ? 0 : ((mm > 50) ? 50 : mm)
+    pc.margins_mm = clamped
+    return pc.margins_mm
+}
+
+fn render_page_html(pc: PrintConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Impression & Export PDF (phx://print)</h1>"
+    html = html + "<li><b>Format papier :</b> " + pc.paper_format + "</li>"
+    html = html + "<li><b>Orientation :</b> " + orientation_label(pc.orientation) + "</li>"
+    html = html + "<li><b>Marges :</b> " + str(pc.margins_mm) + " mm</li>"
+    html = html + "<li><b>Echelle :</b> " + str(pc.scale_percent) + "%</li>"
+    html = html + "<li><b>En-tetes / pieds de page :</b> " + (pc.include_headers ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Arriere-plans graphiques :</b> " + (pc.include_backgrounds ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Destination PDF :</b> <code>" + pc.target_pdf_path + "</code></li>"
+    html = html + "</body></html>"
+    return html
+}
