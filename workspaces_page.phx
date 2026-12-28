@@ -1,0 +1,117 @@
+// Page système phx://workspaces : gestionnaire local des espaces de travail d'onglets (zéro-GC)
+module workspaces_page
+
+struct WorkspaceEntry {
+    id: str
+    name: str
+    color_hex: str
+    tab_count: int
+    is_active: bool
+}
+
+struct WorkspacesConfig {
+    items: list<WorkspaceEntry>
+}
+
+fn init() -> WorkspacesConfig {
+    return WorkspacesConfig {
+        items: [
+            WorkspaceEntry {
+                id: "general",
+                name: "General",
+                color_hex: "#3B82F6",
+                tab_count: 1,
+                is_active: true
+            },
+            WorkspaceEntry {
+                id: "code",
+                name: "Code & IA",
+                color_hex: "#F45B2A",
+                tab_count: 0,
+                is_active: false
+            },
+            WorkspaceEntry {
+                id: "docs",
+                name: "Documentation",
+                color_hex: "#10B981",
+                tab_count: 0,
+                is_active: false
+            }
+        ]
+    }
+}
+
+fn switch_workspace(wc: mut WorkspacesConfig, id: str) -> bool {
+    let target: str = trim(id)
+    let mut found: bool = false
+    for w in wc.items {
+        if w.id == target {
+            found = true
+        }
+    }
+    if !found { return false }
+
+    for i in 0..len(wc.items) {
+        wc.items[i].is_active = (wc.items[i].id == target)
+    }
+    return true
+}
+
+fn add_workspace(wc: mut WorkspacesConfig, id: str, name: str, color_hex: str) -> bool {
+    let wid: str = trim(id)
+    let wname: str = trim(name)
+    let wcol: str = trim(color_hex)
+    if len(wid) == 0 || len(wname) == 0 { return false }
+
+    for w in wc.items {
+        if w.id == wid { return false }
+    }
+
+    wc.items.push(WorkspaceEntry {
+        id: wid,
+        name: wname,
+        color_hex: (len(wcol) > 0) ? wcol : "#6B7280",
+        tab_count: 0,
+        is_active: false
+    })
+    return true
+}
+
+fn remove_workspace(wc: mut WorkspacesConfig, id: str) -> bool {
+    let target: str = trim(id)
+    if target == "general" || len(wc.items) <= 1 { return false }
+
+    for i in 0..len(wc.items) {
+        if wc.items[i].id == target {
+            let was_active: bool = wc.items[i].is_active
+            wc.items.remove_at(i)
+            if was_active && len(wc.items) > 0 {
+                wc.items[0].is_active = true
+            }
+            return true
+        }
+    }
+    return false
+}
+
+fn get_active_id(wc: WorkspacesConfig) -> str {
+    for w in wc.items {
+        if w.is_active { return w.id }
+    }
+    return "general"
+}
+
+fn render_page_html(wc: WorkspacesConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Espaces de travail (phx://workspaces)</h1>"
+    html = html + "<p>Espace actif : <b>" + get_active_id(wc) + "</b> | Total : <b>" + str(len(wc.items)) + "</b></p>"
+    html = html + "<h2>Espaces configures</h2>"
+    for w in wc.items {
+        let badge: str = w.is_active ? "[ACTIF]" : "[ ]"
+        html = html + "<li>" + badge + " <b>" + w.name + "</b>"
+            + " (<code>" + w.id + "</code>) — couleur : <code>" + w.color_hex + "</code>"
+            + " | " + str(w.tab_count) + " onglet(s)</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

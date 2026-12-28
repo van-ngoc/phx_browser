@@ -1,0 +1,113 @@
+// Client HTTP/HTTPS et lecteur média zéro-GC pilotant web_fetcher.py et play_media.py sans injection shell
+module web_client {
+
+import str_utils
+
+struct FetchResponse {
+    ok: bool
+    status_code: int
+    latency_ms: int
+    size_kb: int
+    utm_stripped: int
+    html: str
+}
+
+fn locate_helper_script(filename: str) -> str {
+    let c1: str = filename
+    if str_utils.slen(File.read_json(c1)) > 0 { return c1 }
+
+    let c2: str = "phx_browser/" + filename
+    if str_utils.slen(File.read_json(c2)) > 0 { return c2 }
+
+    let home: str = getenv("HOME")
+    if str_utils.slen(home) > 0 {
+        let c3: str = home + "/.local/share/phx_browser/" + filename
+        if str_utils.slen(File.read_json(c3)) > 0 { return c3 }
+    }
+
+    let c4: str = "/usr/local/share/phx_browser/" + filename
+    if str_utils.slen(File.read_json(c4)) > 0 { return c4 }
+
+    return ""
+}
+
+fn is_youtube_url(url: str) -> bool {
+    if !str_utils.starts_with(url, "https://") && !str_utils.starts_with(url, "http://") { return false }
+    let start: int = str_utils.find_substr(url, "://", 0) + 3
+    let authority: str = str_utils.slice_range(url, start, str_utils.slen(url)) + "/"
+    return str_utils.starts_with(authority, "youtube.com/") || str_utils.starts_with(authority, "www.youtube.com/") || str_utils.starts_with(authority, "m.youtube.com/") || str_utils.starts_with(authority, "music.youtube.com/") || str_utils.starts_with(authority, "youtu.be/") || str_utils.starts_with(authority, "www.youtu.be/")
+}
+
+fn webview_title(url: str) -> str {
+    if is_youtube_url(url) { return "YouTube" }
+    if str_utils.starts_with(url, "https://") {
+        let mut end: int = STR.LEN(url)
+        let query: int = str_utils.find_substr(url, "?", 0)
+        let fragment: int = str_utils.find_substr(url, "#", 0)
+        if query >= 0 { end = query }
+        if fragment >= 0 && fragment < end { end = fragment }
+        let ext: str = str_utils.slice_range(url, end - 4, end)
+        let long_ext: str = str_utils.slice_range(url, end - 5, end)
+        if ext == ".pdf" || ext == ".xml" || ext == ".svg" || long_ext == ".avif" || long_ext == ".webp" { return "Fichier" }
+    }
+    if url == "https://duckduckgo.com" || str_utils.starts_with(url, "https://duckduckgo.com/") || str_utils.starts_with(url, "https://www.duckduckgo.com/") {
+        return "DuckDuck Search"
+    }
+    return ""
+}
+
+fn fetch_url(url: str, send_dnt: bool, strip_utm: bool) -> FetchResponse {
+    let script_path: str = locate_helper_script("web_fetcher.py")
+    if str_utils.slen(script_path) == 0 {
+        let fallback_html: str = "<html><body><h1>Module reseau introuvable</h1><p>Le script web_fetcher.py n'a pas ete trouve. Relancez ./install.sh.</p><li><a href='phx://home'>Retourner a phx://home</a></li></body></html>"
+        return FetchResponse { ok: false, status_code: 0, latency_ms: 0, size_kb: 0, utm_stripped: 0, html: fallback_html }
+    }
+
+    let out_html_path: str = "/tmp/phx_browser_fetch_body.html"
+    let out_meta_path: str = "/tmp/phx_browser_fetch_meta.txt"
+    let dnt_arg: str = send_dnt ? "1" : "0"
+    let utm_arg: str = strip_utm ? "1" : "0"
+
+    let cmd: str = "python3 " + str_utils.shell_quote(script_path) + " " + str_utils.shell_quote(url) + " " + str_utils.shell_quote(out_html_path) + " " + str_utils.shell_quote(out_meta_path) + " " + dnt_arg + " " + utm_arg
+    let rc: int = system(cmd)
+
+    let html_body: str = File.read_json(out_html_path)
+    let meta_raw: str = File.read_json(out_meta_path)
+    remove(out_html_path)
+    remove(out_meta_path)
+
+    if rc != 0 || str_utils.slen(html_body) == 0 {
+        let err_html: str = "<html><body><h1>Echec de la requete HTTPS</h1><p>Impossible de charger : " + url + "</p><li><a href='phx://home'>Retourner a l'accueil (phx://home)</a></li></body></html>"
+        return FetchResponse { ok: false, status_code: 0, latency_ms: 0, size_kb: 0, utm_stripped: 0, html: err_html }
+    }
+
+    let mut status_code: int = 200
+    let mut latency_ms: int = 0
+    let mut size_kb: int = 1
+    let mut utm_stripped: int = 0
+
+    let p1: int = str_utils.find_substr(meta_raw, "|", 0)
+    if p1 > 0 {
+        status_code = str_utils.parse_uint(str_utils.slice_range(meta_raw, 0, p1))
+        let p2: int = str_utils.find_substr(meta_raw, "|", p1 + 1)
+        if p2 > p1 {
+            latency_ms = str_utils.parse_uint(str_utils.slice_range(meta_raw, p1 + 1, p2))
+            let p3: int = str_utils.find_substr(meta_raw, "|", p2 + 1)
+            if p3 > p2 {
+                size_kb = str_utils.parse_uint(str_utils.slice_range(meta_raw, p2 + 1, p3))
+                utm_stripped = str_utils.parse_uint(str_utils.slice_range(meta_raw, p3 + 1, str_utils.slen(meta_raw)))
+            }
+        }
+    }
+
+    return FetchResponse {
+        ok: status_code > 0,
+        status_code: status_code,
+        latency_ms: latency_ms,
+        size_kb: size_kb,
+        utm_stripped: utm_stripped,
+        html: html_body
+    }
+}
+
+}

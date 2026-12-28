@@ -1,0 +1,96 @@
+// Page système phx://zoom : gestionnaire des règles de zoom par origine (zéro-GC)
+module zoom_page
+
+struct ZoomRule {
+    origin: str
+    percent: int
+}
+
+struct ZoomConfig {
+    default_percent: int
+    step_percent: int
+    rules: list<ZoomRule>
+}
+
+fn init() -> ZoomConfig {
+    return ZoomConfig {
+        default_percent: 100,
+        step_percent: 10,
+        rules: [
+            ZoomRule { origin: "phx://home", percent: 100 },
+            ZoomRule { origin: "phx://devtools", percent: 90 }
+        ]
+    }
+}
+
+fn clamp_percent(p: int) -> int {
+    if p < 25 { return 25 }
+    if p > 300 { return 300 }
+    return p
+}
+
+fn set_default(zc: mut ZoomConfig, percent: int) -> int {
+    zc.default_percent = clamp_percent(percent)
+    return zc.default_percent
+}
+
+fn set_rule(zc: mut ZoomConfig, origin: str, percent: int) -> bool {
+    let o: str = trim(origin)
+    if len(o) == 0 { return false }
+    let p: int = clamp_percent(percent)
+
+    for i in 0..len(zc.rules) {
+        if zc.rules[i].origin == o {
+            zc.rules[i].percent = p
+            return true
+        }
+    }
+
+    zc.rules.push(ZoomRule { origin: o, percent: p })
+    return true
+}
+
+fn get_zoom(zc: ZoomConfig, origin: str) -> int {
+    let o: str = trim(origin)
+    for r in zc.rules {
+        if r.origin == o { return r.percent }
+    }
+    return zc.default_percent
+}
+
+fn remove_rule(zc: mut ZoomConfig, origin: str) -> bool {
+    let o: str = trim(origin)
+    for i in 0..len(zc.rules) {
+        if zc.rules[i].origin == o {
+            zc.rules.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn reset_rules(zc: mut ZoomConfig) -> int {
+    let removed: int = len(zc.rules)
+    zc.rules = []
+    zc.default_percent = 100
+    return removed
+}
+
+fn render_page_html(zc: ZoomConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Regles de zoom (phx://zoom)</h1>"
+    html = html + "<li><b>Zoom par defaut :</b> " + str(zc.default_percent) + "%</li>"
+    html = html + "<li><b>Pas d'increment :</b> " + str(zc.step_percent) + "%</li>"
+    html = html + "<li><b>Exceptions configurees :</b> " + str(len(zc.rules)) + "</li>"
+    html = html + "<h2>Regles par origine</h2>"
+
+    if len(zc.rules) == 0 {
+        html = html + "<p>Aucune regle specifique enregistree.</p>"
+    } else {
+        for r in zc.rules {
+            html = html + "<li><code>" + r.origin + "</code> — <b>" + str(r.percent) + "%</b></li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}
