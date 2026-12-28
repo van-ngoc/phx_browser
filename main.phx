@@ -1,0 +1,109 @@
+// Point d'entrée principal de Phoenix Browser (initialisation de la recherche et fenêtre graphique zéro-GC)
+module main {
+
+import ui_chrome
+import history_store
+import actions
+import str_utils
+import toast
+import gui_renderer
+
+struct AppState {
+    ui: ui_chrome.BrowserUI
+    store: history_store.Store
+}
+
+fn is_headless_requested() -> bool {
+    let argc: int = phx_cli_argc()
+    for i in 1..argc {
+        let arg: str = phx_cli_argv(i)
+        if arg == "--headless" || arg == "--smoke" {
+            return true
+        }
+    }
+    return false
+}
+
+fn initial_cli_url(default_url: str) -> str {
+    let argc: int = phx_cli_argc()
+    for i in 1..argc {
+        let arg: str = phx_cli_argv(i)
+        if arg != "--headless" && arg != "--smoke" {
+            return arg
+        }
+    }
+    return default_url
+}
+
+fn boot() -> AppState {
+    let mut ui = ui_chrome.init_ui()
+    themes_page.load_custom_theme(ui.themes)
+    let mut store = history_store.init()
+    history_store.load_bookmarks(store)
+    let start_url: str = initial_cli_url("phx://duckduck")
+    actions.open_url(ui, store, start_url)
+    toast.show(ui.toast, "Phoenix Browser pret (Zero-GC)", ToastLevel.INFO, 100)
+    return AppState { ui: ui, store: store }
+}
+
+fn step_frame(ui: mut ui_chrome.BrowserUI) {
+    toast.tick(ui.toast)
+}
+
+fn run_headless(app: mut AppState) -> int {
+    for _ in 0..5 {
+        step_frame(app.ui)
+    }
+    if app.ui.tab_count == 0 {
+        panic("Aucun onglet actif apres initialisation.")
+    }
+    Log.info("Phoenix Browser pret (Zero-GC, headless) — onglets : " + app.ui.tab_count + " | actif : " + app.ui.tabs[app.ui.active_tab_idx].url)
+    return 0
+}
+
+fn main() -> int {
+    // GLFW doit partager le serveur X11 de la vue WebKit enfant.
+    if !is_headless_requested() && getenv("DISPLAY") != "" && getenv("WAYLAND_DISPLAY") != "" {
+        let mut cmd: str = "env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 /proc/$PPID/exe"
+        for i in 1..phx_cli_argc() {
+            cmd = cmd + " " + str_utils.shell_quote(phx_cli_argv(i))
+        }
+        let status: int = system(cmd)
+        if status != 0 { return 1 }
+        return 0
+    }
+    let mut app = boot()
+    if is_headless_requested() {
+        return run_headless(app)
+    }
+
+    let win_rc: int = win_init("Phoenix Browser — Local & Zero-GC", 1280, 800)
+    if win_rc < 0 {
+        Log.warn("Serveur graphique indisponible (DISPLAY/WAYLAND_DISPLAY) : bascule en mode headless.")
+        return run_headless(app)
+    }
+
+    let mut gs = gui_renderer.init_gui_state()
+    if app.ui.tabs[0].url == "phx://duckduck" { gs.focus_target = 2 }
+    let mut open: int = 1
+    let mut mx: int = 0
+    let mut my: int = 0
+    let mut clicked: int = 0
+
+    // Premier rendu immédiat à l'ouverture de la fenêtre
+    gui_renderer.render_and_update(app.ui, app.store, gs, 0, 0, false)
+
+    while open != 0 && !app.ui.should_quit {
+        phx_disp_poll(&open, &mx, &my, &clicked)
+        if open == 0 { break }
+        gui_renderer.handle_keyboard(app.ui, app.store, gs)
+        step_frame(app.ui)
+        gui_renderer.render_and_update(app.ui, app.store, gs, mx, my, clicked != 0)
+        if app.ui.should_quit { break }
+    }
+
+    win_close()
+    return 0
+}
+
+}

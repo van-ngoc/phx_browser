@@ -1,0 +1,56 @@
+// Page système phx://media : contrôle local de l'autoplay, du volume et de l'accélération média (zéro-GC)
+module media_page
+
+struct MediaConfig {
+    autoplay_allowed: bool
+    muted_by_default: bool
+    hw_accel_enabled: bool
+    master_volume: int
+    pip_enabled: bool
+}
+
+fn init() -> MediaConfig {
+    return MediaConfig {
+        autoplay_allowed: false,
+        muted_by_default: true,
+        hw_accel_enabled: true,
+        master_volume: 80,
+        pip_enabled: true
+    }
+}
+
+fn set_volume(mc: mut MediaConfig, percent: int) -> int {
+    let clamped: int = (percent < 0) ? 0 : ((percent > 100) ? 100 : percent)
+    mc.master_volume = clamped
+    return mc.master_volume
+}
+
+fn toggle_option(mc: mut MediaConfig, key: str) -> (bool, bool) {
+    let k: str = trim(key)
+    if k == "autoplay_allowed" {
+        mc.autoplay_allowed = !mc.autoplay_allowed
+        return (true, mc.autoplay_allowed)
+    } else if k == "muted_by_default" {
+        mc.muted_by_default = !mc.muted_by_default
+        return (true, mc.muted_by_default)
+    } else if k == "hw_accel_enabled" {
+        mc.hw_accel_enabled = !mc.hw_accel_enabled
+        return (true, mc.hw_accel_enabled)
+    } else if k == "pip_enabled" {
+        mc.pip_enabled = !mc.pip_enabled
+        return (true, mc.pip_enabled)
+    }
+    return (false, false)
+}
+
+fn render_page_html(mc: MediaConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Medias & Audio/Video (phx://media)</h1>"
+    html = html + "<li><b>Lecture automatique (Autoplay) :</b> " + (mc.autoplay_allowed ? "AUTORISEE" : "BLOQUEE") + "</li>"
+    html = html + "<li><b>Muet par defaut :</b> " + (mc.muted_by_default ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Acceleration materielle :</b> " + (mc.hw_accel_enabled ? "ACTIVE" : "DESACTIVEE") + "</li>"
+    html = html + "<li><b>Image dans l'image (PiP) :</b> " + (mc.pip_enabled ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Volume principal :</b> " + str(mc.master_volume) + "%</li>"
+    html = html + "</body></html>"
+    return html
+}

@@ -1,0 +1,14 @@
+// Page système phx://license : texte de la licence MIT de Phoenix Browser (zéro-GC)
+module license_page {
+
+fn render_page_html() -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Licence MIT (phx://license)</h1>"
+    html = html + "<p><b>Copyright (c) 2026 Phoenix OS / vanngoc</b></p>"
+    html = html + "<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software.</p>"
+    html = html + "<p>THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</p>"
+    html = html + "</body></html>"
+    return html
+}
+
+}
