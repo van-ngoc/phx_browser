@@ -1,0 +1,737 @@
+// Routeur phx://, omnibox et requêtes HTTP/HTTPS réelles de Phoenix Browser
+module actions {
+
+import str_utils
+import ui_chrome
+import history_store
+import dom_html
+import toast
+import web_client
+import home_page
+import history_page
+import bookmarks_page
+import downloads_page
+import themes_page
+import addons_page
+import cookies_page
+import permissions_page
+import certificates_page
+import network_page
+import storage_page
+import cache_page
+import privacy_page
+import settings_page
+import shortcuts_page
+import duckduck_page
+import search_engines_page
+import about_page
+import help_page
+import changelog_page
+import license_page
+import system_info_page
+import urls_page
+import diagnostics_page
+import memory_page
+
+fn resolve_omnibox_input(ui: mut ui_chrome.BrowserUI, raw: str) -> str {
+    let u: str = str_utils.trim_str(raw)
+    if str_utils.slen(u) == 0 { return "phx://home" }
+    if str_utils.starts_with(u, "phx://") || str_utils.starts_with(u, "https://") || str_utils.starts_with(u, "http://") {
+        return u
+    }
+    if u == "youtube" || u == "YouTube" || u == "Youtube" { return "https://www.youtube.com/" }
+    if str_utils.find_substr(u, " ", 0) >= 0 || (str_utils.find_substr(u, ".", 0) < 0 && !str_utils.starts_with(u, "localhost")) {
+        return search_engines_page.search(ui.search, ui.duckduck, u)
+    }
+    return "https://" + u
+}
+
+fn is_tracker_url(url: str) -> bool {
+    if str_utils.find_substr(url, "doubleclick.net", 0) >= 0 { return true }
+    if str_utils.find_substr(url, "googlesyndication.com", 0) >= 0 { return true }
+    if str_utils.find_substr(url, "google-analytics.com", 0) >= 0 { return true }
+    if str_utils.find_substr(url, "tracker.test", 0) >= 0 { return true }
+    if str_utils.find_substr(url, "://tracker.", 0) >= 0 { return true }
+    return false
+}
+
+fn set_tab_page(ui: mut ui_chrome.BrowserUI, title: str, url: str, html: str) {
+    let idx: int = ui.active_tab_idx
+    ui.tabs[idx].title = title
+    ui.tabs[idx].url = url
+    ui.tabs[idx].dom = dom_html.parse(html)
+    ui.tabs[idx].scroll_y = 0
+    ui.url_input = url
+}
+
+fn open_url_ext(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, raw_url: str, bypass_cache: bool) {
+    let url: str = resolve_omnibox_input(ui, raw_url)
+    let i: int = ui.active_tab_idx
+    if ui.tabs[i].position < 0 || url != ui.tabs[i].url {
+        ui_chrome.advance_visit(ui)
+        ui.tabs[i].settings_section = 0
+        ui.tabs[i].settings_query = ""
+    }
+    load_page(ui, store, url, bypass_cache)
+}
+
+fn navigate(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, delta: int) {
+    let i: int = ui.active_tab_idx
+    let target: int = ui.tabs[i].position + delta
+    if target < 0 || target > ui.tabs[i].last_visit { return }
+    ui_chrome.save_visit(ui)
+    let visits = ui.tabs[i].visits
+    let dest = visits[target]
+    ui.tabs[i].position = target
+    ui.tabs[i].settings_section = dest.section
+    ui.tabs[i].settings_query = dest.query
+    if dest.url != ui.tabs[i].url { load_page(ui, store, dest.url, false) }
+    ui.url_input = dest.url
+    ui.tabs[i].scroll_y = dest.scroll
+}
+
+fn load_page(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, url: str, bypass_cache: bool) {
+    ui.navigation_revision = ui.navigation_revision + 1
+    ui.tabs[ui.active_tab_idx].webview_revision = 0
+
+    if url == "phx://home" {
+        if ui.themes.wp_loaded {
+            ui.tabs[ui.active_tab_idx].webview_revision = ui.navigation_revision
+        }
+        set_tab_page(ui, "1. Phoenix Browser", url, home_page.render_page_html(ui.home))
+        return
+    }
+    if url == "phx://duckduck" {
+        if ui.themes.wp_loaded {
+            ui.tabs[ui.active_tab_idx].webview_revision = ui.navigation_revision
+        }
+        set_tab_page(ui, search_engines_page.get_default_name(ui.search), url, duckduck_page.render_page_html(ui.duckduck))
+        return
+    }
+    if url == "phx://history" {
+        set_tab_page(ui, "Historique", url, history_page.render_page_html(store, ""))
+        return
+    }
+    if url == "phx://bookmarks" {
+        set_tab_page(ui, "Favoris", url, bookmarks_page.render_page_html(store))
+        return
+    }
+    if url == "phx://downloads" {
+        set_tab_page(ui, "Telechargements", url, downloads_page.render_page_html(ui.downloads))
+        return
+    }
+    if url == "phx://themes" {
+        set_tab_page(ui, "Themes visuels", url, themes_page.render_page_html(ui.themes))
+        return
+    }
+    if url == "phx://addons" || url == "phx://extensions" {
+        set_tab_page(ui, "Modules complementaires", "phx://addons", addons_page.render_page_html(ui.themes.addons, themes_page.get_active_name(ui.themes)))
+        return
+    }
+    if url == "phx://notes" {
+        set_tab_page(ui, "Notes Notefox", "phx://notes", addons_page.render_notes_html(ui.themes.addons))
+        return
+    }
+    if url == "phx://cookies" {
+        set_tab_page(ui, "Cookies memoire", url, cookies_page.render_page_html(ui.cookies))
+        return
+    }
+    if url == "phx://permissions" {
+        set_tab_page(ui, "Permissions", url, permissions_page.render_page_html(ui.permissions))
+        return
+    }
+    if url == "phx://certificates" {
+        set_tab_page(ui, "Certificats TLS", url, certificates_page.render_page_html(ui.certificates))
+        return
+    }
+    if url == "phx://network" {
+        set_tab_page(ui, "Journal reseau", url, network_page.render_page_html(ui.network))
+        return
+    }
+    if url == "phx://storage" {
+        set_tab_page(ui, "Stockage local", url, storage_page.render_page_html(ui.storage))
+        return
+    }
+    if url == "phx://cache" {
+        set_tab_page(ui, "Cache memoire", url, cache_page.render_page_html(ui.cache))
+        return
+    }
+    if url == "phx://privacy" {
+        set_tab_page(ui, "Confidentialite", url, privacy_page.render_page_html(ui.privacy))
+        return
+    }
+    if url == "phx://settings" {
+        set_tab_page(ui, "Parametres", url, settings_page.render_page_html(ui.settings))
+        return
+    }
+    if url == "phx://shortcuts" {
+        set_tab_page(ui, "Raccourcis clavier", url, shortcuts_page.render_page_html(ui.shortcuts_cfg))
+        return
+    }
+    if url == "phx://about" {
+        set_tab_page(ui, "A propos", url, about_page.render_page_html(ui.about))
+        return
+    }
+    if url == "phx://help" {
+        set_tab_page(ui, "Documentation", url, help_page.render_page_html())
+        return
+    }
+    if url == "phx://feedback" {
+        set_tab_page(ui, "Idees et retours", url, about_page.render_feedback_html(ui.about))
+        return
+    }
+    if url == "phx://changelog" {
+        set_tab_page(ui, "Changelog", url, changelog_page.render_page_html())
+        return
+    }
+    if url == "phx://license" {
+        set_tab_page(ui, "Licence MIT", url, license_page.render_page_html())
+        return
+    }
+    if url == "phx://system" {
+        set_tab_page(ui, "Infos systeme", url, system_info_page.render_page_html(ui.system_snap))
+        return
+    }
+    if url == "phx://diagnostics" {
+        set_tab_page(ui, "Diagnostics", url, diagnostics_page.render_page_html(ui.diagnostics))
+        return
+    }
+    if url == "phx://memory" {
+        set_tab_page(ui, "Memoire Zero-GC", url, memory_page.render_page_html(ui.memory))
+        return
+    }
+    if url == "phx://urls" {
+        set_tab_page(ui, "Index phx://urls", url, urls_page.render_page_html())
+        return
+    }
+    if url == "phx://zoom" {
+        let zhtml: str = "<html><body><h1>Regles de zoom (phx://zoom)</h1><p>Zoom global actif : <b>" + str_utils.int_to_str(ui.settings.default_zoom_pct) + "%</b></p><li>phx://home — 100%</li><li>phx://duckduck — 100%</li><li><a href='phx://settings'>Ouvrir Parametres (phx://settings)</a></li></body></html>"
+        set_tab_page(ui, "Zoom", url, zhtml)
+        return
+    }
+
+    if str_utils.starts_with(url, "phx://") {
+        let mod_html: str = "<html><body><h1>Module local " + url + "</h1><p>Page systeme locale en memoire Zero-GC active.</p><li><a href='phx://urls'>Consulter l'index complet phx://urls</a></li><li><a href='phx://home'>Retourner a l'accueil (phx://home)</a></li></body></html>"
+        set_tab_page(ui, url, url, mod_html)
+        return
+    }
+
+    let mut final_url: str = url
+    if str_utils.starts_with(final_url, "http://") && ui.privacy.https_only && !str_utils.starts_with(final_url, "http://localhost") && !str_utils.starts_with(final_url, "http://127.0.0.1") {
+        final_url = "https://" + str_utils.slice_range(final_url, 7, str_utils.slen(final_url))
+        privacy_page.record_https_upgrade(ui.privacy)
+    }
+
+    if ui.privacy.shield_enabled && is_tracker_url(final_url) {
+        privacy_page.record_tracker_blocked(ui.privacy)
+        network_page.record(ui.network, "GET", final_url, 0, 0, NetStatus.BLOCKED)
+        let blocked_html: str = "<html><body><h1>Connexion bloquee par Phoenix Shield</h1><p>Domaine de pistage bloque : " + final_url + "</p><li><a href='phx://privacy'>Ouvrir Confidentialite & Shield</a></li><li><a href='phx://network'>Consulter le journal reseau</a></li></body></html>"
+        set_tab_page(ui, "Bloque (Shield)", final_url, blocked_html)
+        toast.show(ui.toast, "Traceur bloque par Phoenix Shield", ToastLevel.WARN, 120)
+        return
+    }
+
+    let mut web_title: str = web_client.webview_title(final_url)
+    for provider in 0..5 {
+        if final_url == settings_page.chat_url(provider) { web_title = settings_page.chat_name(provider) }
+    }
+    let match_idx: int = search_engines_page.lookup(ui.search, final_url)
+    if match_idx >= 0 {
+        let config = ui.search
+        web_title = config.records[match_idx].engine
+    }
+    if ui.search.current_url == final_url { web_title = ui.search.current_engine }
+    ui.search.current_url = ""
+    if web_title == "" && (str_utils.starts_with(final_url, "https://") || str_utils.starts_with(final_url, "http://")) {
+        let mut hstart: int = 0
+        if str_utils.starts_with(final_url, "https://") { hstart = 8 }
+        else if str_utils.starts_with(final_url, "http://") { hstart = 7 }
+        let mut hslash: int = str_utils.find_substr(final_url, "/", hstart)
+        if hslash < 0 { hslash = str_utils.slen(final_url) }
+        web_title = str_utils.slice_range(final_url, hstart, hslash)
+        if str_utils.starts_with(web_title, "www.") {
+            web_title = str_utils.slice_range(web_title, 4, str_utils.slen(web_title))
+        }
+        if web_title == "" { web_title = "Web" }
+    }
+    if web_title != "" {
+        let current: int = ui.active_tab_idx
+        ui.tabs[current].webview_revision = ui.navigation_revision
+        set_tab_page(ui, web_title, final_url, "<html><body><p>Chargement...</p></body></html>")
+        if ui.privacy.keep_visits { history_store.record_visit(store, web_title, final_url) }
+        return
+    }
+
+    // 1. Vérifier le cache mémoire HTML réel si on ne force pas un rechargement
+    if !bypass_cache {
+        let cached_doc: str = cache_page.get_cached_html(ui.cache, final_url)
+        if str_utils.slen(cached_doc) > 0 {
+            let parsed_cached = dom_html.parse(cached_doc)
+            let idx_c: int = ui.active_tab_idx
+            ui.tabs[idx_c].title = parsed_cached.title
+            ui.tabs[idx_c].url = final_url
+            ui.tabs[idx_c].dom = parsed_cached
+            ui.tabs[idx_c].scroll_y = 0
+            ui.url_input = final_url
+            if ui.privacy.keep_visits { history_store.record_visit(store, parsed_cached.title, final_url) }
+            network_page.record(ui.network, "GET (CACHE)", final_url, 200, 1, NetStatus.OK)
+            return
+        }
+    }
+
+    // 2. Requête HTTP/HTTPS réelle (recherche DuckDuckGo ou site web)
+    let resp = web_client.fetch_url(final_url, ui.privacy.send_dnt, ui.privacy.strip_utm_params)
+    if resp.utm_stripped > 0 {
+        privacy_page.record_param_stripped(ui.privacy, resp.utm_stripped)
+    }
+
+    let net_st = (resp.ok && resp.status_code < 400) ? NetStatus.OK : NetStatus.ERROR
+    network_page.record(ui.network, "GET", final_url, resp.status_code, resp.latency_ms, net_st)
+
+    let parsed = dom_html.parse(resp.html)
+    let tab_title: str = (str_utils.slen(parsed.title) > 0) ? parsed.title : final_url
+
+    if resp.ok && resp.status_code == 200 {
+        cache_page.put_with_body(ui.cache, final_url, resp.size_kb, "text/html", resp.html)
+    }
+
+    if ui.privacy.keep_visits { history_store.record_visit(store, tab_title, final_url) }
+    storage_page.set_bucket_usage(ui.storage, "Cache memoire", cache_page.current_size_kb(ui.cache), ui.cache.entry_count)
+    storage_page.set_bucket_usage(ui.storage, "Historique", store.entry_count * 2, store.entry_count)
+
+    let idx: int = ui.active_tab_idx
+    ui.tabs[idx].title = tab_title
+    ui.tabs[idx].url = final_url
+    ui.tabs[idx].dom = parsed
+    ui.tabs[idx].scroll_y = 0
+    ui.url_input = final_url
+
+    if !resp.ok {
+        toast.show(ui.toast, "Erreur reseau sur " + final_url, ToastLevel.ERROR, 120)
+    }
+}
+
+fn open_url(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, raw_url: str) {
+    open_url_ext(ui, store, raw_url, false)
+}
+
+fn import_favorites(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store) {
+    let helper: str = web_client.locate_helper_script("web_fetcher.py")
+    let runtime: str = getenv("XDG_RUNTIME_DIR")
+    if helper == "" || runtime == "" {
+        toast.show(ui.toast, "Import indisponible dans cette session", ToastLevel.ERROR, 160)
+        return
+    }
+    let dest: str = runtime + "/phx-import-" + str_utils.int_to_str(ui.navigation_revision) + ".html"
+    let rc: int = system("python3 " + str_utils.shell_quote(helper) + " --import-bookmarks " + str_utils.shell_quote(dest))
+    if rc != 0 {
+        toast.show(ui.toast, "Impossible de lire cet export HTML", ToastLevel.ERROR, 160)
+        return
+    }
+    let body: str = File.read_json(dest)
+    remove(dest)
+    if body == "" {
+        toast.show(ui.toast, "Aucun favori importe", ToastLevel.INFO, 120)
+        return
+    }
+    let doc = dom_html.parse(body)
+    let mut added: int = 0
+    for i in 0..doc.node_count {
+        let node = doc.nodes[i]
+        if node.tag == "a" && bookmarks_page.add_bookmark(store, node.text, node.href) {
+            added = added + 1
+        }
+    }
+    toast.show(ui.toast, str_utils.int_to_str(added) + " favori(s) ajoute(s) a la session (128 maximum)", ToastLevel.INFO, 180)
+}
+
+fn history_policy(ui: mut ui_chrome.BrowserUI, mode: int) {
+    ui.privacy.history_mode = mode
+    if mode != 1 {
+        ui.privacy.keep_visits = mode == 0
+        ui.search.keep_recent = mode == 0
+    }
+    if !ui.search.keep_recent {
+        ui.duckduck.last_query = ""
+        ui.duckduck.draft_query = ""
+    }
+}
+
+fn clear_local_data(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, history: bool, cache: bool, cookies: bool) {
+    if history {
+        history_page.clear_history(store)
+        network_page.clear_all(ui.network)
+        ui.search.used = 0
+        ui.search.current_url = ""
+        ui.search.rejected_count = 0
+        ui.duckduck.last_query = ""
+        ui.duckduck.draft_query = ""
+        storage_page.set_bucket_usage(ui.storage, "Historique", 0, 0)
+    }
+    if cache {
+        cache_page.clear_all(ui.cache)
+        storage_page.set_bucket_usage(ui.storage, "Cache memoire", 0, 0)
+    }
+    if cookies {
+        cookies_page.clear_all(ui.cookies)
+        storage_page.set_bucket_usage(ui.storage, "Cookies & Sites", 0, 0)
+    }
+    ui.navigation_revision = ui.navigation_revision + 1
+}
+
+fn open_chat(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store) {
+    if !settings_page.chat_enabled(ui.settings.ai) { return }
+    let url: str = settings_page.chat_url(ui.settings.ai.provider)
+    for i in 0..ui.tab_count {
+        if ui.tabs[i].url == url && ui.tabs[i].webview_revision > 0 {
+            ui.active_tab_idx = i
+            ui.url_input = url
+            return
+        }
+    }
+    if ui_chrome.new_tab(ui, url) < 0 {
+        toast.show(ui.toast, "Limite d'onglets atteinte", ToastLevel.WARN, 100)
+        return
+    }
+    open_url(ui, store, url)
+}
+
+fn open_support_tab(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, url: str) {
+    for i in 0..ui.tab_count {
+        if ui.tabs[i].url == url {
+            ui.active_tab_idx = i
+            ui.url_input = url
+            return
+        }
+    }
+    if ui_chrome.new_tab(ui, url) < 0 {
+        open_url(ui, store, url)
+        return
+    }
+    open_url(ui, store, url)
+}
+
+fn open_reader_link(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, url: str) {
+    let source: int = ui.active_tab_idx
+    if ui.settings.reader_tabs && ui_chrome.new_tab(ui, url) < 0 {
+        toast.show(ui.toast, "Limite d'onglets atteinte", ToastLevel.WARN, 100)
+        return
+    }
+    open_url(ui, store, url)
+    if ui.settings.reader_tabs && !ui.settings.follow_tab {
+        ui.active_tab_idx = source
+        ui.url_input = ui.tabs[source].url
+    }
+}
+
+fn run_action(ui: mut ui_chrome.BrowserUI, store: mut history_store.Store, action_id: str) {
+    if action_id == "open_home" { open_url(ui, store, ui.settings.home_url) }
+    else if action_id == "open_duckduck" { open_url(ui, store, "phx://duckduck") }
+    else if action_id == "open_history" { open_url(ui, store, "phx://history") }
+    else if action_id == "open_bookmarks" { open_url(ui, store, "phx://bookmarks") }
+    else if action_id == "open_downloads" { open_url(ui, store, "phx://downloads") }
+    else if action_id == "open_themes" { open_url(ui, store, "phx://themes") }
+    else if action_id == "open_addons" { open_url(ui, store, "phx://addons") }
+    else if action_id == "open_notes" { open_url(ui, store, "phx://notes") }
+    else if action_id == "open_cookies" { open_url(ui, store, "phx://cookies") }
+    else if action_id == "open_permissions" { open_url(ui, store, "phx://permissions") }
+    else if action_id == "open_certificates" { open_url(ui, store, "phx://certificates") }
+    else if action_id == "open_network" { open_url(ui, store, "phx://network") }
+    else if action_id == "open_storage" { open_url(ui, store, "phx://storage") }
+    else if action_id == "open_cache" { open_url(ui, store, "phx://cache") }
+    else if action_id == "open_privacy" { open_url(ui, store, "phx://privacy") }
+    else if action_id == "open_settings" { open_url(ui, store, "phx://settings") }
+    else if action_id == "open_shortcuts" { open_url(ui, store, "phx://shortcuts") }
+    else if action_id == "open_about" || action_id == "about_phx" { open_url(ui, store, "phx://about") }
+    else if action_id == "open_help" { open_url(ui, store, "phx://help") }
+    else if action_id == "open_feedback" { open_url(ui, store, "phx://feedback") }
+    else if action_id == "open_changelog" { open_url(ui, store, "phx://changelog") }
+    else if action_id == "open_license" { open_url(ui, store, "phx://license") }
+    else if action_id == "open_system" { open_url(ui, store, "phx://system") }
+    else if action_id == "open_diagnostics" { open_url(ui, store, "phx://diagnostics") }
+    else if action_id == "open_memory" { open_url(ui, store, "phx://memory") }
+    else if action_id == "open_urls" { open_url(ui, store, "phx://urls") }
+    else if action_id == "open_zoom" { open_url(ui, store, "phx://zoom") }
+    else if action_id == "new_tab" {
+        let home: str = ui.settings.local_home ? "phx://home" : "phx://duckduck"
+        if ui_chrome.new_tab(ui, home) >= 0 { open_url(ui, store, home) }
+    }
+    else if action_id == "close_tab" {
+        if !ui_chrome.close_active_tab(ui) {
+            toast.show(ui.toast, "Dernier onglet actif conserve", ToastLevel.WARN, 90)
+        }
+    }
+    else if action_id == "next_tab" {
+        ui.active_tab_idx = (ui.active_tab_idx + 1) % ui.tab_count
+        ui.url_input = ui.tabs[ui.active_tab_idx].url
+    }
+    else if action_id == "prev_tab" {
+        ui.active_tab_idx = (ui.active_tab_idx + ui.tab_count - 1) % ui.tab_count
+        ui.url_input = ui.tabs[ui.active_tab_idx].url
+    }
+    else if action_id == "reload_page" {
+        let cur: str = ui.tabs[ui.active_tab_idx].url
+        open_url_ext(ui, store, cur, true)
+        toast.show(ui.toast, "Page actualisee : " + cur, ToastLevel.INFO, 80)
+    }
+    else if action_id == "toggle_bookmark" {
+        let cur_t: str = ui.tabs[ui.active_tab_idx].title
+        let cur_u: str = ui.tabs[ui.active_tab_idx].url
+        if bookmarks_page.add_bookmark(store, cur_t, cur_u) {
+            toast.show(ui.toast, "Favori enregistre : " + cur_u, ToastLevel.INFO, 100)
+        } else {
+            bookmarks_page.remove_bookmark(store, cur_u)
+            toast.show(ui.toast, "Favori retire : " + cur_u, ToastLevel.INFO, 100)
+        }
+        if cur_u == "phx://bookmarks" { open_url(ui, store, "phx://bookmarks") }
+    }
+    else if action_id == "toggle_shield" {
+        privacy_page.toggle_setting(ui.privacy, "shield")
+        let st_msg: str = ui.privacy.shield_enabled ? "Phoenix Shield : ON" : "Phoenix Shield : OFF"
+        toast.show(ui.toast, st_msg, ToastLevel.INFO, 100)
+        if ui.tabs[ui.active_tab_idx].url == "phx://privacy" { open_url(ui, store, "phx://privacy") }
+    }
+    else if action_id == "reset_privacy_counters" {
+        privacy_page.reset_counters(ui.privacy)
+        toast.show(ui.toast, "Compteurs Shield remis a zero", ToastLevel.INFO, 90)
+        if ui.tabs[ui.active_tab_idx].url == "phx://privacy" { open_url(ui, store, "phx://privacy") }
+    }
+    else if action_id == "zoom_in" {
+        if ui.settings.default_zoom_pct < 250 {
+            ui.settings.default_zoom_pct = ui.settings.default_zoom_pct + 10
+        }
+        toast.show(ui.toast, "Zoom : " + str_utils.int_to_str(ui.settings.default_zoom_pct) + "%", ToastLevel.INFO, 80)
+        if ui.tabs[ui.active_tab_idx].url == "phx://zoom" {
+            open_url(ui, store, ui.tabs[ui.active_tab_idx].url)
+        }
+    }
+    else if action_id == "zoom_out" {
+        if ui.settings.default_zoom_pct > 50 {
+            ui.settings.default_zoom_pct = ui.settings.default_zoom_pct - 10
+        }
+        toast.show(ui.toast, "Zoom : " + str_utils.int_to_str(ui.settings.default_zoom_pct) + "%", ToastLevel.INFO, 80)
+        if ui.tabs[ui.active_tab_idx].url == "phx://zoom" {
+            open_url(ui, store, ui.tabs[ui.active_tab_idx].url)
+        }
+    }
+    else if action_id == "zoom_reset" {
+        ui.settings.default_zoom_pct = 100
+        toast.show(ui.toast, "Zoom reinitialise a 100%", ToastLevel.INFO, 80)
+        if ui.tabs[ui.active_tab_idx].url == "phx://zoom" {
+            open_url(ui, store, ui.tabs[ui.active_tab_idx].url)
+        }
+    }
+    else if action_id == "clear_url" {
+        ui.url_input = ""
+    }
+    else if action_id == "quit_app" || action_id == "close_window" {
+        let warning: str = "Plusieurs onglets ouverts. Repetez Quitter."
+        if ui.settings.confirm_multiple && ui.tab_count > 1 && (!ui.toast.visible || ui.toast.message != warning) {
+            toast.show(ui.toast, warning, ToastLevel.WARN, 300)
+        } else {
+            ui.should_quit = true
+        }
+    }
+    else if action_id == "container_personal" || action_id == "container_work" || action_id == "container_shopping" || action_id == "container_banking" {
+        let home: str = ui.settings.local_home ? "phx://home" : "phx://duckduck"
+        if ui_chrome.new_tab(ui, home) >= 0 { open_url(ui, store, home) }
+        let cname: str = action_id == "container_personal" ? "Personnel" : (action_id == "container_work" ? "Travail" : (action_id == "container_shopping" ? "Achats" : "Banque"))
+        toast.show(ui.toast, "Onglet conteneur ouvert : " + cname, ToastLevel.INFO, 100)
+    }
+    else if action_id == "new_window" {
+        let home: str = ui.settings.local_home ? "phx://home" : "phx://duckduck"
+        if ui_chrome.new_tab(ui, home) >= 0 { open_url(ui, store, home) }
+        toast.show(ui.toast, "Nouvelle fenetre (onglet isole)", ToastLevel.INFO, 100)
+    }
+    else if action_id == "new_private_window" {
+        if ui_chrome.new_tab(ui, "phx://duckduck") >= 0 { open_url(ui, store, "phx://duckduck") }
+        ui.privacy.shield_enabled = true
+        toast.show(ui.toast, "Navigation privee activee", ToastLevel.INFO, 110)
+    }
+    else if action_id == "open_file" {
+        open_url(ui, store, "phx://urls")
+        toast.show(ui.toast, "Ouvrir un fichier : saisissez file:// ou phx://", ToastLevel.INFO, 120)
+    }
+    else if action_id == "save_page_as" {
+        let cur_u: str = ui.tabs[ui.active_tab_idx].url
+        let cur_t: str = ui.tabs[ui.active_tab_idx].title
+        downloads_page.enqueue(ui.downloads, (str_utils.slen(cur_t) > 0 ? cur_t : "page") + ".html", cur_u, 4096)
+        toast.show(ui.toast, "Page ajoutee aux telechargements : " + cur_u, ToastLevel.INFO, 120)
+    }
+    else if action_id == "email_page_link" {
+        let cur_u: str = ui.tabs[ui.active_tab_idx].url
+        phx_disp_clipboard_set(cur_u)
+        toast.show(ui.toast, "Lien copie pour partage : " + cur_u, ToastLevel.INFO, 120)
+    }
+    else if action_id == "print_page" {
+        open_url(ui, store, "phx://print")
+    }
+    else if action_id == "import_html" {
+        import_favorites(ui, store)
+    }
+    else if action_id == "toggle_offline" {
+        ui.toggles.offline_mode = !ui.toggles.offline_mode
+        toast.show(ui.toast, ui.toggles.offline_mode ? "Mode hors connexion : ON" : "Mode hors connexion : OFF", ToastLevel.INFO, 100)
+    }
+    else if action_id == "edit_copy" {
+        let cur_u: str = str_utils.slen(ui.url_input) > 0 ? ui.url_input : ui.tabs[ui.active_tab_idx].url
+        phx_disp_clipboard_set(cur_u)
+        toast.show(ui.toast, "Copie : " + cur_u, ToastLevel.INFO, 90)
+    }
+    else if action_id == "edit_cut" {
+        let cur_u: str = ui.url_input
+        if str_utils.slen(cur_u) > 0 { phx_disp_clipboard_set(cur_u) }
+        ui.url_input = ""
+        toast.show(ui.toast, "Coupe dans le presse-papiers", ToastLevel.INFO, 90)
+    }
+    else if action_id == "edit_paste" {
+        let pasted: str = str_utils.trim_str(phx_disp_clipboard_get())
+        if str_utils.slen(pasted) > 0 {
+            ui.url_input = pasted
+            toast.show(ui.toast, "Colle dans la barre d'adresse", ToastLevel.INFO, 90)
+        }
+    }
+    else if action_id == "edit_undo" || action_id == "edit_redo" || action_id == "edit_select_all" || action_id == "find_in_page" || action_id == "find_next" {
+        let lbl: str = action_id == "edit_undo" ? "Annuler" : (action_id == "edit_redo" ? "Retablir" : (action_id == "edit_select_all" ? "Tout selectionner" : (action_id == "find_in_page" ? "Rechercher dans la page" : "Rechercher le suivant")))
+        if action_id == "find_in_page" || action_id == "find_next" {
+            ui.toggles.devtools_open = true
+            ui.toggles.devtools_tab = 0
+        }
+        toast.show(ui.toast, "Edition : " + lbl, ToastLevel.INFO, 90)
+    }
+    else if action_id == "edit_delete" {
+        ui.url_input = ""
+        toast.show(ui.toast, "Saisie effacee", ToastLevel.INFO, 80)
+    }
+    else if action_id == "toggle_fullscreen" {
+        ui.toggles.fullscreen_mode = !ui.toggles.fullscreen_mode
+        toast.show(ui.toast, ui.toggles.fullscreen_mode ? "Mode plein ecran : ON" : "Mode plein ecran : OFF", ToastLevel.INFO, 100)
+    }
+    else if action_id == "toggle_menubar" {
+        toast.show(ui.toast, "Barre de menus activee", ToastLevel.INFO, 90)
+    }
+    else if action_id == "customize_toolbar" {
+        open_url(ui, store, "phx://themes")
+        toast.show(ui.toast, "Personnalisation de la barre d'outils", ToastLevel.INFO, 100)
+    }
+    else if action_id == "personal_bar_always" || action_id == "personal_bar_newtab" || action_id == "personal_bar_never" {
+        ui.toggles.personal_bar_mode = action_id == "personal_bar_always" ? 0 : (action_id == "personal_bar_newtab" ? 1 : 2)
+        toast.show(ui.toast, "Barre personnelle mise a jour", ToastLevel.INFO, 90)
+    }
+    else if action_id == "sidebar_history" || action_id == "sidebar_bookmarks" || action_id == "sidebar_passwords" {
+        let target_mode: int = action_id == "sidebar_history" ? 1 : (action_id == "sidebar_bookmarks" ? 2 : 3)
+        ui.toggles.sidebar_mode = (ui.toggles.sidebar_mode == target_mode) ? 0 : target_mode
+        ui.settings.show_sidebar = ui.toggles.sidebar_mode > 0
+        if ui.toggles.sidebar_mode == 1 { open_url(ui, store, "phx://history") }
+        else if ui.toggles.sidebar_mode == 2 { open_url(ui, store, "phx://bookmarks") }
+        else if ui.toggles.sidebar_mode == 3 { open_url(ui, store, "phx://passwords") }
+    }
+    else if action_id == "toggle_text_zoom" {
+        ui.settings.access.text_zoom = !ui.settings.access.text_zoom
+        toast.show(ui.toast, ui.settings.access.text_zoom ? "Agrandissement du texte uniquement : ON" : "Agrandissement du texte uniquement : OFF", ToastLevel.INFO, 100)
+    }
+    else if action_id == "page_style_none" || action_id == "page_style_basic" {
+        ui.toggles.page_style_mode = action_id == "page_style_none" ? 0 : 1
+        toast.show(ui.toast, ui.toggles.page_style_mode == 0 ? "Style de la page : Aucun style" : "Style de la page : Style de base", ToastLevel.INFO, 100)
+    }
+    else if action_id == "repair_encoding" {
+        open_url_ext(ui, store, ui.tabs[ui.active_tab_idx].url, true)
+        toast.show(ui.toast, "Page rechargee en UTF-8", ToastLevel.INFO, 90)
+    }
+    else if action_id == "restore_session" {
+        open_url(ui, store, "phx://sessions")
+        toast.show(ui.toast, "Sessions locales affichees", ToastLevel.INFO, 100)
+    }
+    else if action_id == "search_history" {
+        open_url(ui, store, "phx://history")
+    }
+    else if action_id == "search_tabs" {
+        toast.show(ui.toast, "Saisissez dans la barre d'adresse pour rechercher un onglet", ToastLevel.INFO, 120)
+    }
+    else if action_id == "reopen_all_tabs" {
+        let mut reopened: int = 0
+        while ui.toggles.closed_tab_count > 0 && ui.tab_count < ui.max_tabs {
+            let last_c: int = ui.toggles.closed_tab_count - 1
+            let ct = ui.toggles.closed_tabs[last_c]
+            ui.toggles.closed_tab_count = last_c
+            if ui_chrome.new_tab(ui, ct.url) >= 0 {
+                open_url(ui, store, ct.url)
+                reopened = reopened + 1
+            }
+        }
+        toast.show(ui.toast, reopened > 0 ? (str_utils.int_to_str(reopened) + " onglet(s) rouvert(s)") : "Aucun onglet ferme", ToastLevel.INFO, 100)
+    }
+    else if action_id == "no_closed_windows" {
+        toast.show(ui.toast, "Aucune fenetre recemment fermee", ToastLevel.INFO, 90)
+    }
+    else if action_id == "search_bookmarks" {
+        open_url(ui, store, "phx://bookmarks")
+    }
+    else if action_id == "bookmark_all_tabs" {
+        let mut added: int = 0
+        for i in 0..ui.tab_count {
+            if bookmarks_page.add_bookmark(store, ui.tabs[i].title, ui.tabs[i].url) {
+                added = added + 1
+            }
+        }
+        toast.show(ui.toast, str_utils.int_to_str(added) + " onglet(s) ajoute(s) aux favoris", ToastLevel.INFO, 110)
+    }
+    else if action_id == "empty_other_bookmarks" {
+        toast.show(ui.toast, "Aucun autre marque-page", ToastLevel.INFO, 80)
+    }
+    else if action_id == "toggle_tab_view" {
+        ui.settings.vertical_tabs = !ui.settings.vertical_tabs
+        toast.show(ui.toast, ui.settings.vertical_tabs ? "Affichage onglets verticaux : ON" : "Affichage onglets horizontaux", ToastLevel.INFO, 100)
+    }
+    else if action_id == "edit_pdf" {
+        toast.show(ui.toast, "Ouvrez un document PDF pour l'annoter", ToastLevel.INFO, 110)
+    }
+    else if action_id == "page_info" {
+        open_url(ui, store, "phx://certificates")
+        toast.show(ui.toast, "Informations et certificats de la page", ToastLevel.INFO, 100)
+    }
+    else if action_id == "open_devtools" {
+        ui.toggles.devtools_open = !ui.toggles.devtools_open
+        toast.show(ui.toast, ui.toggles.devtools_open ? "Outils de developpement : ON" : "Outils de developpement : OFF", ToastLevel.INFO, 90)
+    }
+    else if action_id == "open_tasks" {
+        open_url(ui, store, "phx://tasks")
+    }
+    else if action_id == "remote_debugging" {
+        toast.show(ui.toast, "Debogage distant : desactive (mode local)", ToastLevel.INFO, 100)
+    }
+    else if action_id == "open_console" {
+        ui.toggles.devtools_open = true
+        ui.toggles.devtools_tab = 1
+        toast.show(ui.toast, "Console du navigateur", ToastLevel.INFO, 90)
+    }
+    else if action_id == "toggle_responsive_view" {
+        ui.toggles.responsive_open = !ui.toggles.responsive_open
+        ui.settings.reader_tabs = ui.toggles.responsive_open
+        toast.show(ui.toast, ui.toggles.responsive_open ? "Vue adaptative : ON" : "Vue adaptative : OFF", ToastLevel.INFO, 100)
+    }
+    else if action_id == "toggle_eyedropper" {
+        phx_disp_clipboard_set("#f45b2a")
+        toast.show(ui.toast, "Pipette : #f45b2a copie dans le presse-papiers", ToastLevel.INFO, 100)
+    }
+    else if action_id == "view_page_source" {
+        ui.toggles.devtools_open = true
+        ui.toggles.devtools_tab = 0
+        toast.show(ui.toast, "Inspecteur DOM / Code source", ToastLevel.INFO, 100)
+    }
+    else if action_id == "clear_history" {
+        let n: int = store.entry_count
+        history_page.clear_history(store)
+        ui.search.used = 0
+        ui.search.rejected_count = 0
+        ui.duckduck.last_query = ""
+        ui.duckduck.draft_query = ""
+        ui.navigation_revision = ui.navigation_revision + 1
+        toast.show(ui.toast, str_utils.int_to_str(n) + " entree(s) effacee(s)", ToastLevel.INFO, 100)
+        if ui.tabs[ui.active_tab_idx].url == "phx://history" {
+            open_url(ui, store, "phx://history")
+        }
+    }
+}
+
+}

@@ -1,0 +1,100 @@
+// Page système phx://autofill : gestionnaire local des profils de saisie automatique (zéro-GC)
+module autofill_page
+
+struct AddressProfile {
+    id: str
+    full_name: str
+    street: str
+    city: str
+    postal_code: str
+    country: str
+}
+
+struct AutofillConfig {
+    enabled: bool
+    save_addresses: bool
+    profiles: list<AddressProfile>
+}
+
+fn init() -> AutofillConfig {
+    return AutofillConfig {
+        enabled: false,
+        save_addresses: false,
+        profiles: []
+    }
+}
+
+fn toggle_enabled(af: mut AutofillConfig) -> bool {
+    af.enabled = !af.enabled
+    return af.enabled
+}
+
+fn toggle_save_addresses(af: mut AutofillConfig) -> bool {
+    af.save_addresses = !af.save_addresses
+    return af.save_addresses
+}
+
+fn add_profile(
+    af: mut AutofillConfig,
+    id: str,
+    full_name: str,
+    street: str,
+    city: str,
+    postal_code: str,
+    country: str
+) -> bool {
+    let pid: str = trim(id)
+    let name: str = trim(full_name)
+    if len(pid) == 0 || len(name) == 0 { return false }
+
+    for i in 0..len(af.profiles) {
+        if af.profiles[i].id == pid {
+            af.profiles[i].full_name = name
+            af.profiles[i].street = trim(street)
+            af.profiles[i].city = trim(city)
+            af.profiles[i].postal_code = trim(postal_code)
+            af.profiles[i].country = trim(country)
+            return true
+        }
+    }
+
+    af.profiles.push(AddressProfile {
+        id: pid,
+        full_name: name,
+        street: trim(street),
+        city: trim(city),
+        postal_code: trim(postal_code),
+        country: trim(country)
+    })
+    return true
+}
+
+fn remove_profile(af: mut AutofillConfig, id: str) -> bool {
+    let pid: str = trim(id)
+    for i in 0..len(af.profiles) {
+        if af.profiles[i].id == pid {
+            af.profiles.remove_at(i)
+            return true
+        }
+    }
+    return false
+}
+
+fn render_page_html(af: AutofillConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Saisie automatique (phx://autofill)</h1>"
+    html = html + "<li><b>Saisie automatique :</b> " + (af.enabled ? "ACTIVE" : "DESACTIVEE") + "</li>"
+    html = html + "<li><b>Enregistrement des adresses :</b> " + (af.save_addresses ? "OUI" : "NON") + "</li>"
+    html = html + "<li><b>Profils enregistres :</b> " + str(len(af.profiles)) + "</li>"
+
+    if len(af.profiles) == 0 {
+        html = html + "<p>Aucun profil d'adresse enregistre dans cette session.</p>"
+    } else {
+        for p in af.profiles {
+            html = html + "<li><b>" + p.full_name + "</b> (<code>" + p.id + "</code>) — "
+                + p.street + ", " + p.postal_code + " " + p.city + " (" + p.country + ")</li>"
+        }
+    }
+    html = html + "</body></html>"
+    return html
+}

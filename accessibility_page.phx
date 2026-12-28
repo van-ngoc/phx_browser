@@ -1,0 +1,56 @@
+// Page système phx://accessibility : options locales d'accessibilité (zéro-GC)
+module accessibility_page
+
+struct AccessibilityConfig {
+    high_contrast: bool
+    reduced_motion: bool
+    large_cursor: bool
+    focus_outline: bool
+    min_font_size_px: int
+}
+
+fn init() -> AccessibilityConfig {
+    return AccessibilityConfig {
+        high_contrast: false,
+        reduced_motion: false,
+        large_cursor: false,
+        focus_outline: true,
+        min_font_size_px: 12
+    }
+}
+
+fn toggle_option(ac: mut AccessibilityConfig, key: str) -> (bool, bool) {
+    let k: str = trim(key)
+    if k == "high_contrast" {
+        ac.high_contrast = !ac.high_contrast
+        return (true, ac.high_contrast)
+    } else if k == "reduced_motion" {
+        ac.reduced_motion = !ac.reduced_motion
+        return (true, ac.reduced_motion)
+    } else if k == "large_cursor" {
+        ac.large_cursor = !ac.large_cursor
+        return (true, ac.large_cursor)
+    } else if k == "focus_outline" {
+        ac.focus_outline = !ac.focus_outline
+        return (true, ac.focus_outline)
+    }
+    return (false, false)
+}
+
+fn set_min_font_size(ac: mut AccessibilityConfig, size_px: int) -> int {
+    let clamped: int = (size_px < 9) ? 9 : ((size_px > 32) ? 32 : size_px)
+    ac.min_font_size_px = clamped
+    return ac.min_font_size_px
+}
+
+fn render_page_html(ac: AccessibilityConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Accessibilite (phx://accessibility)</h1>"
+    html = html + "<li><b>Contraste eleve :</b> " + (ac.high_contrast ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Reduction des animations :</b> " + (ac.reduced_motion ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Curseur agrandi :</b> " + (ac.large_cursor ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Contour de focus visible :</b> " + (ac.focus_outline ? "ACTIF" : "DESACTIVE") + "</li>"
+    html = html + "<li><b>Taille de police minimale :</b> " + str(ac.min_font_size_px) + " px</li>"
+    html = html + "</body></html>"
+    return html
+}

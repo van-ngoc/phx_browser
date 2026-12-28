@@ -1,0 +1,58 @@
+// Page système phx://about : informations de version, architecture et état de compilation (zéro-GC)
+module about_page {
+
+struct AboutInfo {
+    app_name: str
+    version: str
+    engine: str
+    memory_model: str
+    license_name: str
+    update_policy: str
+    home_primary: str
+    home_secondary: str
+}
+
+fn init() -> AboutInfo {
+    return AboutInfo {
+        app_name: "Phoenix Browser",
+        version: "1.0.0",
+        engine: "phoenix-lang (.phx) bytecode VM & OpenGL/GLFW",
+        memory_model: "Zero-GC deterministe (tableaux bornes)",
+        license_name: "MIT License",
+        update_policy: "Les mises a jour sont gerees par votre systeme d'exploitation",
+        home_primary: "phx://home",
+        home_secondary: "https://duckduckgo.com"
+    }
+}
+
+fn render_page_html(info: AboutInfo) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>A propos de " + info.app_name + " (phx://about)</h1>"
+    html = html + "<p>" + info.update_policy + ".</p>"
+    html = html + "<li><b>Version :</b> " + info.version + " (x86_64 Linux)</li>"
+    html = html + "<li><b>Moteur :</b> " + info.engine + "</li>"
+    html = html + "<li><b>Memoire :</b> " + info.memory_model + "</li>"
+    html = html + "<li><b>Mises a jour :</b> " + info.update_policy + "</li>"
+    html = html + "<li><b>Licence :</b> <a href='phx://license'>" + info.license_name + " (phx://license)</a></li>"
+    html = html + "<li><b>Journal des versions :</b> <a href='phx://changelog'>Consulter phx://changelog</a></li>"
+    html = html + "<li><b>Obtenir de l'aide :</b> <a href='phx://help'>Documentation locale (phx://help)</a></li>"
+    html = html + "<li><b>Idees et commentaires :</b> <a href='phx://feedback'>Partager des idees et des commentaires (phx://feedback)</a></li>"
+    html = html + "</body></html>"
+    return html
+}
+
+fn render_feedback_html(info: AboutInfo) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Partager des idees et des commentaires (phx://feedback)</h1>"
+    html = html + "<p>" + info.app_name + " v" + info.version + " fonctionne en mode local Zero-GC sans serveur de collecte externe.</p>"
+    html = html + "<h2>Preparer un retour technique ou une proposition</h2>"
+    html = html + "<li><a href='phx://diagnostics'>Verifier l'etat des composants dans phx://diagnostics</a></li>"
+    html = html + "<li><a href='phx://system'>Consulter l'environnement d'execution dans phx://system</a></li>"
+    html = html + "<li><a href='phx://changelog'>Verifier les changements recents dans phx://changelog</a></li>"
+    html = html + "<li><a href='phx://help'>Consulter le guide de depannage dans phx://help</a></li>"
+    html = html + "<li><a href='phx://settings'>Retourner aux parametres (phx://settings)</a></li>"
+    html = html + "</body></html>"
+    return html
+}
+
+}

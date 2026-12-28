@@ -1,0 +1,315 @@
+// Gestionnaire local zéro-GC des modules complémentaires (phx://addons : Recommandations, Extensions, Thèmes, Plugins, Langues)
+module addons_page {
+
+import str_utils
+
+struct ExtensionItem {
+    id: str
+    name: str
+    author: str
+    description: str
+    description_en: str
+    users_label: str
+    stars: int
+    installed: bool
+    enabled: bool
+}
+
+struct SiteNote {
+    domain: str
+    content: str
+}
+
+struct AddonsStore {
+    section: int
+    scroll_offset: int
+    search_query: str
+    gear_open: bool
+    note_domain: str
+    note_draft: str
+    ext_count: int
+    extensions: list<ExtensionItem>
+    note_count: int
+    max_notes: int
+    notes: list<SiteNote>
+}
+
+fn init() -> AddonsStore {
+    let mut exts = VM.ALLOC_ZERO_ARRAY(8)
+    exts[0] = ExtensionItem {
+        id: "adaptive_tab_colour",
+        name: "Adaptive Tab Bar Colour",
+        author: "Eason & Yue",
+        description: "Change la couleur de Phoenix pour correspondre a l'apparence d'un site web.",
+        description_en: "Changes Phoenix tab bar colour to match the active website appearance.",
+        users_label: "123 354",
+        stars: 4,
+        installed: false,
+        enabled: false
+    }
+    exts[1] = ExtensionItem {
+        id: "dark_reader",
+        name: "Dark Reader",
+        author: "Dark Reader Ltd",
+        description: "Activez le mode Nuit pour une experience visuelle plus confortable.",
+        description_en: "Enable Night Mode on websites for a more comfortable visual experience.",
+        users_label: "1 362 156",
+        stars: 5,
+        installed: false,
+        enabled: false
+    }
+    exts[2] = ExtensionItem {
+        id: "awesome_screenshot",
+        name: "Awesome Screenshot & Screen Recorder",
+        author: "Diigo Inc.",
+        description: "Effectuez des captures d'ecran des pages web de votre choix puis enregistrez-les.",
+        description_en: "Capture screenshots of any web page and save them to your downloads folder.",
+        users_label: "138 166",
+        stars: 4,
+        installed: false,
+        enabled: false
+    }
+    exts[3] = ExtensionItem {
+        id: "notefox",
+        name: "Notefox: websites notes",
+        author: "Saverio Morelli (Sav22999)",
+        description: "Laissez-vous de petites notes sur n'importe quel site web.",
+        description_en: "Leave quick local in-memory notes on any website.",
+        users_label: "19 317",
+        stars: 4,
+        installed: false,
+        enabled: false
+    }
+    exts[4] = ExtensionItem {
+        id: "openvpn",
+        name: "OpenVPN Client & Tunnel",
+        author: "OpenVPN Inc. / Phoenix",
+        description: "Importez un profil .ovpn et activez le tunnel VPN systeme depuis Phoenix.",
+        description_en: "Import an .ovpn profile and toggle the system OpenVPN tunnel from Phoenix.",
+        users_label: "485 200",
+        stars: 5,
+        installed: false,
+        enabled: false
+    }
+    exts[5] = ExtensionItem {
+        id: "wireguard",
+        name: "WireGuard VPN & Tunnel",
+        author: "WireGuard / Phoenix",
+        description: "Importez un profil .conf et activez le tunnel WireGuard systeme depuis Phoenix.",
+        description_en: "Import a .conf profile and toggle the system WireGuard tunnel from Phoenix.",
+        users_label: "612 400",
+        stars: 5,
+        installed: false,
+        enabled: false
+    }
+    exts[6] = ExtensionItem {
+        id: "hotspot_shield",
+        name: "Hotspot Shield VPN",
+        author: "Pango / Phoenix",
+        description: "Connectez votre compte Hotspot Shield par email et mot de passe.",
+        description_en: "Sign in to your Hotspot Shield account with email and password.",
+        users_label: "940 000",
+        stars: 4,
+        installed: false,
+        enabled: false
+    }
+    return AddonsStore {
+        section: 0,
+        scroll_offset: 0,
+        search_query: "",
+        gear_open: false,
+        note_domain: "phoenix.os",
+        note_draft: "",
+        ext_count: 7,
+        extensions: exts,
+        note_count: 0,
+        max_notes: 32,
+        notes: VM.ALLOC_ZERO_ARRAY(32)
+    }
+}
+
+fn find_ext(store: AddonsStore, ext_id: str) -> int {
+    for i in 0..store.ext_count {
+        if store.extensions[i].id == ext_id { return i }
+    }
+    return -1
+}
+
+fn is_active(store: AddonsStore, ext_id: str) -> bool {
+    let idx: int = find_ext(store, ext_id)
+    if idx < 0 { return false }
+    return store.extensions[idx].installed && store.extensions[idx].enabled
+}
+
+fn install_ext(store: mut AddonsStore, ext_id: str) -> bool {
+    let idx: int = find_ext(store, ext_id)
+    if idx < 0 { return false }
+    store.extensions[idx].installed = true
+    store.extensions[idx].enabled = true
+    return true
+}
+
+fn remove_ext(store: mut AddonsStore, ext_id: str) -> bool {
+    let idx: int = find_ext(store, ext_id)
+    if idx < 0 || !store.extensions[idx].installed { return false }
+    store.extensions[idx].installed = false
+    store.extensions[idx].enabled = false
+    return true
+}
+
+fn toggle_ext(store: mut AddonsStore, ext_id: str) -> bool {
+    let idx: int = find_ext(store, ext_id)
+    if idx < 0 || !store.extensions[idx].installed { return false }
+    store.extensions[idx].enabled = !store.extensions[idx].enabled
+    return true
+}
+
+fn installed_count(store: AddonsStore) -> int {
+    let mut n: int = 0
+    for i in 0..store.ext_count {
+        if store.extensions[i].installed { n = n + 1 }
+    }
+    return n
+}
+
+fn active_count(store: AddonsStore) -> int {
+    let mut n: int = 0
+    for i in 0..store.ext_count {
+        if store.extensions[i].installed && store.extensions[i].enabled { n = n + 1 }
+    }
+    return n
+}
+
+fn reset_all(store: mut AddonsStore) {
+    for i in 0..store.ext_count {
+        store.extensions[i].installed = false
+        store.extensions[i].enabled = false
+    }
+    store.gear_open = false
+}
+
+fn rec_theme_id(rec_idx: int) -> str {
+    if rec_idx == 0 { return "sunset_ambience" }
+    if rec_idx == 3 { return "twilight_cityscape" }
+    if rec_idx == 6 { return "moonshine_wood" }
+    return ""
+}
+
+fn rec_theme_name(rec_idx: int) -> str {
+    if rec_idx == 0 { return "Sunset Ambience (Animated)" }
+    if rec_idx == 3 { return "Twilight Cityscape" }
+    if rec_idx == 6 { return "Moonshine Wood" }
+    return ""
+}
+
+fn rec_theme_author(rec_idx: int) -> str {
+    if rec_idx == 0 { return "nhemauer" }
+    if rec_idx == 3 { return "Huine" }
+    if rec_idx == 6 { return "Mr.Cline" }
+    return ""
+}
+
+fn rec_ext_index(rec_idx: int) -> int {
+    if rec_idx == 1 { return 0 }
+    if rec_idx == 2 { return 1 }
+    if rec_idx == 4 { return 2 }
+    if rec_idx == 5 { return 3 }
+    return -1
+}
+
+fn to_lower_ascii(s: str) -> str {
+    let n: int = STR.LEN(s)
+    let mut out: str = ""
+    for i in 0..n {
+        let b: int = STR.BYTE(s, i)
+        if b >= 65 && b <= 90 {
+            out = out + STR.SLICE("abcdefghijklmnopqrstuvwxyz", b - 65, 1)
+        } else {
+            out = out + STR.SLICE(s, i, 1)
+        }
+    }
+    return out
+}
+
+fn matches_rec(store: AddonsStore, rec_idx: int, raw_query: str) -> bool {
+    let q: str = to_lower_ascii(str_utils.trim_str(raw_query))
+    if q == "" { return true }
+    let tid: str = rec_theme_id(rec_idx)
+    if tid != "" {
+        let hay_t: str = to_lower_ascii(rec_theme_name(rec_idx) + " " + rec_theme_author(rec_idx) + " theme")
+        return str_utils.find_substr(hay_t, q, 0) >= 0
+    }
+    let eidx: int = rec_ext_index(rec_idx)
+    if eidx < 0 { return false }
+    let ext = store.extensions[eidx]
+    let hay_e: str = to_lower_ascii(ext.name + " " + ext.author + " " + ext.description + " " + ext.description_en)
+    return str_utils.find_substr(hay_e, q, 0) >= 0
+}
+
+fn save_note(store: mut AddonsStore, domain: str, text: str) -> bool {
+    let d: str = str_utils.trim_str(domain)
+    let c: str = str_utils.trim_str(text)
+    if d == "" || c == "" { return false }
+    for i in 0..store.note_count {
+        if store.notes[i].domain == d {
+            store.notes[i].content = c
+            return true
+        }
+    }
+    if store.note_count >= store.max_notes { return false }
+    let idx: int = store.note_count
+    store.notes[idx] = SiteNote { domain: d, content: c }
+    store.note_count = idx + 1
+    return true
+}
+
+fn get_note(store: AddonsStore, domain: str) -> str {
+    let d: str = str_utils.trim_str(domain)
+    for i in 0..store.note_count {
+        if store.notes[i].domain == d { return store.notes[i].content }
+    }
+    return ""
+}
+
+fn remove_note(store: mut AddonsStore, domain: str) -> bool {
+    let d: str = str_utils.trim_str(domain)
+    for i in 0..store.note_count {
+        if store.notes[i].domain == d {
+            let last: int = store.note_count - 1
+            for j in i..last {
+                store.notes[j] = store.notes[j + 1]
+            }
+            store.note_count = last
+            return true
+        }
+    }
+    return false
+}
+
+fn render_page_html(store: AddonsStore, active_theme: str) -> str {
+    let mut html: str = "<html><body><h1>Modules complementaires (phx://addons)</h1>"
+    html = html + "<p>Extensions actives : <b>" + str_utils.int_to_str(active_count(store)) + "</b> / " + str_utils.int_to_str(store.ext_count) + " | Theme actif : <b>" + active_theme + "</b></p>"
+    for i in 0..store.ext_count {
+        let e = store.extensions[i]
+        let st: str = !e.installed ? "NON INSTALLE" : (e.enabled ? "ACTIF" : "DESACTIVE")
+        html = html + "<li>[" + st + "] <b>" + e.name + "</b> par " + e.author + " — " + e.description + "</li>"
+    }
+    return html + "</body></html>"
+}
+
+fn render_notes_html(store: AddonsStore) -> str {
+    let mut html: str = "<html><body><h1>Notefox — Notes locales de sites web (phx://notes)</h1>"
+    html = html + "<p>Notes enregistrees en memoire Zero-GC : <b>" + str_utils.int_to_str(store.note_count) + "</b></p>"
+    if store.note_count == 0 {
+        html = html + "<p>Aucune note enregistree. Ajoutez une note depuis phx://addons (onglet Extensions > Notefox).</p>"
+    } else {
+        for i in 0..store.note_count {
+            let n = store.notes[i]
+            html = html + "<li><b>" + n.domain + "</b> — " + n.content + "</li>"
+        }
+    }
+    html = html + "<li><a href='phx://addons'>Ouvrir le gestionnaire de modules (phx://addons)</a></li>"
+    return html + "</body></html>"
+}
+
+}
