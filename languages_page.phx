@@ -1,0 +1,64 @@
+// Page système phx://languages : gestionnaire local des langues préférées et Accept-Language (zéro-GC)
+module languages_page
+
+struct LanguageEntry {
+    code: str
+    label: str
+    enabled: bool
+}
+
+struct LanguagesConfig {
+    items: list<LanguageEntry>
+    spellcheck_enabled: bool
+}
+
+fn init() -> LanguagesConfig {
+    return LanguagesConfig {
+        spellcheck_enabled: true,
+        items: [
+            LanguageEntry { code: "fr-FR", label: "Francais (France)", enabled: true },
+            LanguageEntry { code: "en-US", label: "English (United States)", enabled: true },
+            LanguageEntry { code: "de-DE", label: "Deutsch (Deutschland)", enabled: false },
+            LanguageEntry { code: "es-ES", label: "Espanol (Espana)", enabled: false }
+        ]
+    }
+}
+
+fn toggle_language(lc: mut LanguagesConfig, code: str) -> (bool, bool) {
+    let target: str = trim(code)
+    for i in 0..len(lc.items) {
+        if lc.items[i].code == target {
+            lc.items[i].enabled = !lc.items[i].enabled
+            return (true, lc.items[i].enabled)
+        }
+    }
+    return (false, false)
+}
+
+fn build_accept_language(lc: LanguagesConfig) -> str {
+    let mut header: str = ""
+    let mut first: bool = true
+    for it in lc.items {
+        if it.enabled {
+            if !first { header = header + ", " }
+            header = header + it.code
+            first = false
+        }
+    }
+    if len(header) == 0 { return "fr-FR" }
+    return header
+}
+
+fn render_page_html(lc: LanguagesConfig) -> str {
+    let mut html: str = "<html><body>"
+    html = html + "<h1>Langues preferees (phx://languages)</h1>"
+    html = html + "<p>En-tete <code>Accept-Language</code> : <code>" + build_accept_language(lc) + "</code></p>"
+    html = html + "<p>Correcteur orthographique : <b>" + (lc.spellcheck_enabled ? "ACTIF" : "DESACTIVE") + "</b></p>"
+    html = html + "<h2>Langues configurees</h2>"
+    for it in lc.items {
+        let badge: str = it.enabled ? "[ACTIF]" : "[INACTIF]"
+        html = html + "<li>" + badge + " <b>" + it.label + "</b> (<code>" + it.code + "</code>)</li>"
+    }
+    html = html + "</body></html>"
+    return html
+}

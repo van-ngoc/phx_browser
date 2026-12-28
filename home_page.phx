@@ -1,0 +1,55 @@
+// Page système phx://home : page d'accueil locale
+module home_page {
+
+import str_utils
+
+struct QuickLink { title: str, url: str, category: str }
+struct HomeState {
+    greeting: str
+    link_count: int
+    max_links: int
+    quick_links: list<QuickLink>
+}
+
+fn init() -> HomeState {
+    let mut links = VM.ALLOC_ZERO_ARRAY(64)
+    links[0] = QuickLink { title: "Historique",      url: "phx://history",      category: "Navigation" }
+    links[1] = QuickLink { title: "Favoris",         url: "phx://bookmarks",    category: "Navigation" }
+    links[2] = QuickLink { title: "Telechargements", url: "phx://downloads",    category: "Outils" }
+    links[3] = QuickLink { title: "Confidentialite", url: "phx://privacy",      category: "Securite" }
+    links[4] = QuickLink { title: "Themes",          url: "phx://themes",       category: "Apparence" }
+    links[5] = QuickLink { title: "Parametres",      url: "phx://settings",     category: "Preferences" }
+    return HomeState {
+        greeting: "Phoenix Browser — Local & Zero-GC",
+        link_count: 6,
+        max_links: 64,
+        quick_links: links
+    }
+}
+
+fn add_quick_link(hs: mut HomeState, title: str, url: str, category: str) -> bool {
+    let t: str = str_utils.trim_str(title)
+    let u: str = str_utils.trim_str(url)
+    let c: str = str_utils.trim_str(category)
+    if str_utils.slen(t) == 0 || str_utils.slen(u) == 0 { return false }
+    if hs.link_count >= hs.max_links { return false }
+    let idx: int = hs.link_count
+    hs.quick_links[idx] = QuickLink {
+        title: t,
+        url: u,
+        category: (str_utils.slen(c) > 0) ? c : "General"
+    }
+    hs.link_count = hs.link_count + 1
+    return true
+}
+
+fn render_page_html(hs: HomeState) -> str {
+    let mut html: str = "<html><body><h1>" + hs.greeting + "</h1><h2>Acces rapides</h2>"
+    for i in 0..hs.link_count {
+        let q = hs.quick_links[i]
+        html = html + "<li><a href='" + q.url + "'><b>" + q.title + "</b></a> — <i>" + q.category + "</i></li>"
+    }
+    return html + "</body></html>"
+}
+
+}

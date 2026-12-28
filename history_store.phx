@@ -1,0 +1,155 @@
+// Stockage local en mémoire pour l'historique de navigation et les favoris (zéro GC, déterministe)
+module history_store {
+
+import str_utils
+
+struct Entry {
+    title: str
+    url: str
+}
+
+struct Bookmark {
+    title: str
+    url: str
+}
+
+struct Store {
+    entry_count: int
+    max_entries: int
+    entries: list<Entry>
+    bookmark_count: int
+    max_bookmarks: int
+    bookmarks: list<Bookmark>
+    persistent: bool
+}
+
+fn make_bookmark(title: str, url: str) -> Bookmark {
+    return Bookmark { title: title, url: url }
+}
+
+fn init() -> Store {
+    return Store {
+        entry_count: 0,
+        max_entries: 256,
+        entries: VM.ALLOC_ZERO_ARRAY(256),
+        bookmark_count: 0,
+        max_bookmarks: 128,
+        bookmarks: VM.ALLOC_ZERO_ARRAY(128),
+        persistent: false
+    }
+}
+
+fn bookmarks_dir() -> str {
+    let home: str = getenv("HOME")
+    if str_utils.slen(home) > 0 {
+        return home + "/.local/share/phx_browser"
+    }
+    return "/tmp"
+}
+
+fn sanitize_field(s: str) -> str {
+    let mut out: str = ""
+    let n: int = str_utils.slen(s)
+    for i in 0..n {
+        let ch: str = str_utils.slice_range(s, i, i + 1)
+        if ch == "\n" || ch == "\r" || ch == "\t" {
+            out = out + " "
+        } else {
+            out = out + ch
+        }
+    }
+    return str_utils.trim_str(out)
+}
+
+fn save_bookmarks(store: Store) {
+    if !store.persistent { return }
+    let dir: str = bookmarks_dir()
+    let path: str = dir + "/bookmarks.tsv"
+    let mut buf: str = ""
+    for i in 0..store.bookmark_count {
+        let b = store.bookmarks[i]
+        let u: str = sanitize_field(b.url)
+        let t: str = sanitize_field(b.title)
+        if str_utils.slen(u) > 0 {
+            buf = buf + u + "\t" + (str_utils.slen(t) > 0 ? t : u) + "\n"
+        }
+    }
+    system("mkdir -p " + str_utils.shell_quote(dir) + " && printf %s " + str_utils.shell_quote(buf) + " > " + str_utils.shell_quote(path))
+}
+
+fn load_bookmarks(store: mut Store) {
+    store.persistent = true
+    let path: str = bookmarks_dir() + "/bookmarks.tsv"
+    let raw: str = File.read_json(path)
+    let total: int = str_utils.slen(raw)
+    if total == 0 { return }
+    let mut pos: int = 0
+    while pos < total && store.bookmark_count < store.max_bookmarks {
+        let mut nl: int = str_utils.find_substr(raw, "\n", pos)
+        if nl < 0 { nl = total }
+        let line: str = str_utils.trim_str(str_utils.slice_range(raw, pos, nl))
+        pos = nl + 1
+        if str_utils.slen(line) == 0 { continue }
+        let tab: int = str_utils.find_substr(line, "\t", 0)
+        let mut u: str = line
+        let mut t: str = line
+        if tab > 0 {
+            u = str_utils.trim_str(str_utils.slice_range(line, 0, tab))
+            t = str_utils.trim_str(str_utils.slice_range(line, tab + 1, str_utils.slen(line)))
+        }
+        if str_utils.slen(u) == 0 { continue }
+        let mut dup: bool = false
+        for j in 0..store.bookmark_count {
+            if store.bookmarks[j].url == u {
+                dup = true
+                break
+            }
+        }
+        if !dup {
+            store.bookmarks[store.bookmark_count] = make_bookmark(str_utils.slen(t) > 0 ? t : u, u)
+            store.bookmark_count = store.bookmark_count + 1
+        }
+    }
+}
+
+fn record_visit(store: mut Store, title: str, url: str) -> bool {
+    let u: str = str_utils.trim_str(url)
+    if str_utils.slen(u) == 0 { return false }
+
+    if store.entry_count > 0 && store.entries[store.entry_count - 1].url == u {
+        return false
+    }
+
+    if store.entry_count >= store.max_entries {
+        let last: int = store.max_entries - 1
+        for i in 0..last {
+            store.entries[i] = store.entries[i + 1]
+        }
+        store.entry_count = last
+    }
+
+    let clean_t: str = str_utils.trim_str(title)
+    let idx: int = store.entry_count
+    store.entries[idx] = Entry {
+        title: (str_utils.slen(clean_t) > 0) ? clean_t : u,
+        url: u
+    }
+    store.entry_count = store.entry_count + 1
+    return true
+}
+
+fn count_visits(store: Store) -> int {
+    return store.entry_count
+}
+
+fn count_bookmarks(store: Store) -> int {
+    return store.bookmark_count
+}
+
+fn clear_all(store: mut Store) {
+    store.entry_count = 0
+    store.bookmark_count = 0
+    save_bookmarks(store)
+}
+
+}
